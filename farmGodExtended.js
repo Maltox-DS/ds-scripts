@@ -614,40 +614,82 @@ window.FarmGod.Main = (function (Library, Translation) {
 
     return $.when(buildGroupSelect(options.optionGroup)).then(
       (groupSelect) => {
-        return `<style>#popup_box_FarmGod{text-align:center;width:550px;}</style>
-                <h3>FarmGod Extended by Maltox</h3><br><div class="optionsContent">
-                ${checkboxError || templateError
-            ? `<div class="info_box" style="line-height: 15px;font-size:10px;text-align:left;"><p style="margin:0px 5px;">${t.options.warning}<br><img src="${t.options.filterImage}" style="width:100%;"></p></div><br>`
-            : ``
+        // [Maltox] Neues, mobilfreundliches Einstellungsfenster
+        let chk = (cls, on, label, hint = '') => `
+          <label class="fgx-check">
+            <input type="checkbox" class="${cls}" ${on ? 'checked' : ''}>
+            <span><b>${label}</b>${hint ? `<small>${hint}</small>` : ''}</span>
+          </label>`;
+        let num = (cls, val, ph = '') =>
+          `<input type="text" inputmode="decimal" autocomplete="off" class="fgx-num ${cls}" value="${val ?? ''}" placeholder="${ph}">`;
+        let zone = (nr, minCls, minVal, maxCls, maxVal, timeCls, timeVal, sub) => `
+          <div class="fgx-card">
+            <div class="fgx-head">Bereich ${nr}${sub ? `<span>${sub}</span>` : ''}</div>
+            <div class="fgx-row">
+              <span class="fgx-label">Entfernung (Felder)</span>
+              <span class="fgx-range">${num(minCls, minVal, 'von')}<em>bis</em>${num(maxCls, maxVal, 'bis')}</span>
+            </div>
+            <div class="fgx-row">
+              <span class="fgx-label">Min. zwischen Farms</span>
+              <span class="fgx-range">${num(timeCls, timeVal, 'Min.')}<em>min</em></span>
+            </div>
+          </div>`;
+
+        return `<style>
+          #popup_box_FarmGod{width:520px!important;max-width:96vw!important;box-sizing:border-box;}
+          #popup_box_FarmGod .popup_box_content{padding:10px!important;}
+          .fgx{font-size:12px;text-align:left;color:#3e2a0c;}
+          .fgx h3{margin:0 0 4px;text-align:center;font-size:16px;}
+          .fgx-sub{text-align:center;font-size:11px;color:#7d510f;margin-bottom:10px;}
+          .fgx-card{background:#f4e4bc;border:1px solid #c1a264;border-radius:6px;margin-bottom:8px;overflow:hidden;}
+          .fgx-head{background:linear-gradient(#e3c485,#c9a45c);padding:6px 10px;font-weight:bold;border-bottom:1px solid #c1a264;display:flex;justify-content:space-between;align-items:center;gap:8px;}
+          .fgx-head span{font-weight:normal;font-size:11px;color:#5a3d10;}
+          .fgx-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-top:1px solid #e6d2a4;flex-wrap:wrap;}
+          .fgx-head + .fgx-row,.fgx-head + .fgx-check{border-top:0;}
+          .fgx-label{flex:1 1 140px;}
+          .fgx-range{display:flex;align-items:center;gap:6px;}
+          .fgx-range em{font-style:normal;color:#7d510f;}
+          .fgx-num{width:56px;padding:5px 6px;font-size:14px;text-align:center;border:1px solid #a88445;border-radius:4px;background:#fff9ea;box-sizing:border-box;}
+          .fgx select{max-width:100%;padding:4px;font-size:13px;}
+          .fgx-check{display:flex;align-items:flex-start;gap:10px;padding:8px 10px;border-top:1px solid #e6d2a4;cursor:pointer;}
+          .fgx-check input{width:18px;height:18px;margin:1px 0 0;flex:0 0 auto;}
+          .fgx-check b{font-weight:normal;display:block;}
+          .fgx-check small{display:block;color:#7d510f;font-size:10px;margin-top:2px;}
+          .fgx .optionButton{display:block;width:100%;padding:9px;font-size:14px;margin-top:4px;}
+          @media (max-width:480px){
+            .fgx{font-size:13px;}
+            .fgx-num{width:64px;font-size:16px;}
+            .fgx-check input{width:22px;height:22px;}
           }
-                <div style="width:90%;margin:auto;background: url(\'graphic/index/main_bg.jpg\') 100% 0% #E3D5B3;border: 1px solid #7D510F;border-collapse: separate !important;border-spacing: 0px !important;"><table class="vis" style="width:100%;text-align:left;font-size:11px;">
-                  <tr><td>${t.options.group}</td><td>${groupSelect}</td></tr>
-                  <tr><td>Bereich 1 – Felder von / bis:</td><td><input type="text" size="3" class="optionMin1" value="${options.optionMin1 ?? 0
-          }"> – <input type="text" size="3" class="optionDistance" value="${options.optionDistance
-          }"></td></tr>
-                  <tr><td>Bereich 1 – Minuten zwischen Farms:</td><td><input type="text" size="5" class="optionTime" value="${options.optionTime
-          }"></td></tr>
-                  <tr><td>Bereich 2 – Felder von / bis (leer = aus):</td><td><input type="text" size="3" class="optionMin2" value="${options.optionMin2 ?? ''
-          }"> – <input type="text" size="3" class="optionDistance2" value="${options.optionDistance2 ?? ''
-          }"></td></tr>
-                  <tr><td>Bereich 2 – Minuten zwischen Farms:</td><td><input type="text" size="5" class="optionTime2" value="${options.optionTime2 ?? 30
-          }"></td></tr>
-                  <tr><td>${t.options.losses
-          }</td><td><input type="checkbox" class="optionLosses" ${options.optionLosses ? 'checked' : ''
-          }></td></tr>
-                  <tr><td>Bei Verlusten mit Vorlage B farmen:</td><td><input type="checkbox" class="optionLossesB" ${options.optionLossesB ? 'checked' : ''
-          }></td></tr>
-                  <tr><td>${t.options.maxloot
-          }</td><td><input type="checkbox" class="optionMaxloot" ${options.optionMaxloot ? 'checked' : ''
-          }></td></tr>
-                  ${game_data.market == 'nl'
-            ? `<tr><td>${t.options.newbarbs
-            }</td><td><input type="checkbox" class="optionNewbarbs" ${options.optionNewbarbs ? 'checked' : ''
-            }></td></tr>`
-            : ''
-          }
-                </table></div><br><input type="button" class="btn optionButton" value="${t.options.button
-          }"></div>`;
+        </style>
+        <div class="fgx">
+          <h3>FarmGod Extended by Maltox</h3>
+          <div class="fgx-sub">basiert auf FarmGod von Warre</div>
+          <div class="optionsContent">
+            ${checkboxError || templateError
+              ? `<div class="info_box" style="line-height:15px;font-size:10px;text-align:left;margin-bottom:8px;"><p style="margin:0 5px;">${t.options.warning}<br><img src="${t.options.filterImage}" style="width:100%;"></p></div>`
+              : ``}
+            <div class="fgx-card">
+              <div class="fgx-head">Allgemein</div>
+              <div class="fgx-row">
+                <span class="fgx-label">Gruppe</span>
+                <span>${groupSelect}</span>
+              </div>
+            </div>
+            ${zone(1, 'optionMin1', options.optionMin1 ?? 0, 'optionDistance', options.optionDistance, 'optionTime', options.optionTime)}
+            ${zone(2, 'optionMin2', options.optionMin2 ?? '', 'optionDistance2', options.optionDistance2 ?? '', 'optionTime2', options.optionTime2 ?? 30, 'leer lassen = aus')}
+            <div class="fgx-card">
+              <div class="fgx-head">Vorlagen &amp; Verluste</div>
+              ${chk('optionMaxloot', options.optionMaxloot, 'Vorlage B bei voller Beute', 'Letzter Angriff hat alles mitgenommen')}
+              ${chk('optionLossesB', options.optionLossesB, 'Vorlage B bei Verlusten', 'Gelber Punkt – Dörfer werden automatisch mitgenommen')}
+              ${chk('optionLosses', options.optionLosses, 'Dörfer mit Verlusten farmen', 'Gelbe Dörfer nicht aussortieren')}
+              ${game_data.market == 'nl'
+                ? chk('optionNewbarbs', options.optionNewbarbs, t.options.newbarbs)
+                : ''}
+            </div>
+            <input type="button" class="btn optionButton" value="Farms planen">
+          </div>
+        </div>`;
       }
     );
   };

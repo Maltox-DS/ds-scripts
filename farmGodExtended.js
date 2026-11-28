@@ -469,6 +469,12 @@ window.FarmGod.Main = (function (Library, Translation) {
                 $('.optionDistance').val()
               );
               let optionTime = parseFloat($('.optionTime').val());
+              let optionDistance2 = parseFloat(
+                String($('.optionDistance2').val()).replace(',', '.')
+              );
+              let optionTime2 = parseFloat(
+                String($('.optionTime2').val()).replace(',', '.')
+              );
               let optionLosses =
                 $('.optionLosses').prop('checked');
               let optionMaxloot =
@@ -482,6 +488,8 @@ window.FarmGod.Main = (function (Library, Translation) {
                   optionGroup: optionGroup,
                   optionDistance: optionDistance,
                   optionTime: optionTime,
+                  optionDistance2: isNaN(optionDistance2) ? '' : optionDistance2,
+                  optionTime2: isNaN(optionTime2) ? 30 : optionTime2,
                   optionLosses: optionLosses,
                   optionMaxloot: optionMaxloot,
                   optionNewbarbs: optionNewbarbs,
@@ -502,7 +510,9 @@ window.FarmGod.Main = (function (Library, Translation) {
                   optionDistance,
                   optionTime,
                   optionMaxloot,
-                  data
+                  data,
+                  optionDistance2,
+                  optionTime2
                 );
                 $('.farmGodContent').remove();
                 $('#am_widget_Farm')
@@ -573,6 +583,8 @@ window.FarmGod.Main = (function (Library, Translation) {
       optionGroup: 0,
       optionDistance: 25,
       optionTime: 10,
+      optionDistance2: '',
+      optionTime2: 30,
       optionLosses: false,
       optionMaxloot: true,
       optionNewbarbs: true,
@@ -602,11 +614,13 @@ window.FarmGod.Main = (function (Library, Translation) {
           }
                 <div style="width:90%;margin:auto;background: url(\'graphic/index/main_bg.jpg\') 100% 0% #E3D5B3;border: 1px solid #7D510F;border-collapse: separate !important;border-spacing: 0px !important;"><table class="vis" style="width:100%;text-align:left;font-size:11px;">
                   <tr><td>${t.options.group}</td><td>${groupSelect}</td></tr>
-                  <tr><td>${t.options.distance
-          }</td><td><input type="text" size="5" class="optionDistance" value="${options.optionDistance
+                  <tr><td>Radius 1 – max. Felder:</td><td><input type="text" size="5" class="optionDistance" value="${options.optionDistance
           }"></td></tr>
-                  <tr><td>${t.options.time
-          }</td><td><input type="text" size="5" class="optionTime" value="${options.optionTime
+                  <tr><td>Radius 1 – Minuten zwischen Farms:</td><td><input type="text" size="5" class="optionTime" value="${options.optionTime
+          }"></td></tr>
+                  <tr><td>Radius 2 – max. Felder (leer = aus):</td><td><input type="text" size="5" class="optionDistance2" value="${options.optionDistance2 ?? ''
+          }"></td></tr>
+                  <tr><td>Radius 2 – Minuten zwischen Farms:</td><td><input type="text" size="5" class="optionTime2" value="${options.optionTime2 ?? 30
           }"></td></tr>
                   <tr><td>${t.options.losses
           }</td><td><input type="checkbox" class="optionLosses" ${options.optionLosses ? 'checked' : ''
@@ -1000,9 +1014,17 @@ window.FarmGod.Main = (function (Library, Translation) {
     optionDistance,
     optionTime,
     optionMaxloot,
-    data
+    data,
+    optionDistance2,
+    optionTime2
   ) {
     let plan = { counter: 0, farms: {} };
+    // [Maltox] Zwei Zonen: bis Radius 1 gilt Zeit 1, von Radius 1 bis Radius 2 gilt Zeit 2
+    let zone2Active =
+      !isNaN(optionDistance2) && optionDistance2 > optionDistance;
+    if (isNaN(optionTime)) optionTime = 0;
+    if (isNaN(optionTime2)) optionTime2 = optionTime;
+    let maxDistance = zone2Active ? optionDistance2 : optionDistance;
     let serverTime = Math.round(lib.getCurrentServerTime() / 1000);
 
     for (let prop in data.villages) {
@@ -1032,7 +1054,9 @@ window.FarmGod.Main = (function (Library, Translation) {
           distance * template.speed * 60 +
           Math.round(plan.counter / 5)
         );
-        let maxTimeDiff = Math.round(optionTime * 60);
+        let zoneTime =
+          zone2Active && distance >= optionDistance ? optionTime2 : optionTime;
+        let maxTimeDiff = Math.round(zoneTime * 60);
         let timeDiff = true;
         if (data.commands.hasOwnProperty(el.coord)) {
           if (
@@ -1057,7 +1081,7 @@ window.FarmGod.Main = (function (Library, Translation) {
           timeDiff = false;
         }
 
-        if (unitsLeft && timeDiff && distance < optionDistance) {
+        if (unitsLeft && timeDiff && distance < maxDistance) {
           plan.counter++;
           if (!plan.farms.hasOwnProperty(prop)) plan.farms[prop] = [];
 

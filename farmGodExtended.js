@@ -465,16 +465,16 @@ window.FarmGod.Main = (function (Library, Translation) {
             .off('click')
             .on('click', () => {
               let optionGroup = parseInt($('.optionGroup').val());
-              let optionDistance = parseFloat(
-                $('.optionDistance').val()
-              );
-              let optionTime = parseFloat($('.optionTime').val());
-              let optionDistance2 = parseFloat(
-                String($('.optionDistance2').val()).replace(',', '.')
-              );
-              let optionTime2 = parseFloat(
-                String($('.optionTime2').val()).replace(',', '.')
-              );
+              // [Maltox] Zahlen auch mit Komma akzeptieren
+              let num = (sel) =>
+                parseFloat(String($(sel).val()).replace(',', '.'));
+              let optionMin1 = num('.optionMin1');
+              let optionDistance = num('.optionDistance');
+              let optionTime = num('.optionTime');
+              let optionMin2 = num('.optionMin2');
+              let optionDistance2 = num('.optionDistance2');
+              let optionTime2 = num('.optionTime2');
+              let keep = (v, d) => (isNaN(v) ? d : v);
               let optionLosses =
                 $('.optionLosses').prop('checked');
               let optionMaxloot =
@@ -486,10 +486,12 @@ window.FarmGod.Main = (function (Library, Translation) {
                 'farmGod_options',
                 JSON.stringify({
                   optionGroup: optionGroup,
+                  optionMin1: keep(optionMin1, 0),
                   optionDistance: optionDistance,
                   optionTime: optionTime,
-                  optionDistance2: isNaN(optionDistance2) ? '' : optionDistance2,
-                  optionTime2: isNaN(optionTime2) ? 30 : optionTime2,
+                  optionMin2: keep(optionMin2, ''),
+                  optionDistance2: keep(optionDistance2, ''),
+                  optionTime2: keep(optionTime2, 30),
                   optionLosses: optionLosses,
                   optionMaxloot: optionMaxloot,
                   optionNewbarbs: optionNewbarbs,
@@ -506,14 +508,13 @@ window.FarmGod.Main = (function (Library, Translation) {
               ).then((data) => {
                 Dialog.close();
 
-                let plan = createPlanning(
-                  optionDistance,
-                  optionTime,
-                  optionMaxloot,
-                  data,
-                  optionDistance2,
-                  optionTime2
-                );
+                // [Maltox] Zwei Bereiche: jeweils von–bis Felder mit eigener Zeit
+                let zones = [
+                  { min: keep(optionMin1, 0), max: optionDistance, time: keep(optionTime, 0) },
+                  { min: keep(optionMin2, 0), max: optionDistance2, time: keep(optionTime2, 0) },
+                ].filter((z) => !isNaN(z.max) && z.max > z.min);
+
+                let plan = createPlanning(zones, optionMaxloot, data);
                 $('.farmGodContent').remove();
                 $('#am_widget_Farm')
                   .first()
@@ -581,8 +582,10 @@ window.FarmGod.Main = (function (Library, Translation) {
   const buildOptions = function () {
     let options = JSON.parse(localStorage.getItem('farmGod_options')) || {
       optionGroup: 0,
+      optionMin1: 0,
       optionDistance: 25,
       optionTime: 10,
+      optionMin2: '',
       optionDistance2: '',
       optionTime2: 30,
       optionLosses: false,
@@ -614,13 +617,15 @@ window.FarmGod.Main = (function (Library, Translation) {
           }
                 <div style="width:90%;margin:auto;background: url(\'graphic/index/main_bg.jpg\') 100% 0% #E3D5B3;border: 1px solid #7D510F;border-collapse: separate !important;border-spacing: 0px !important;"><table class="vis" style="width:100%;text-align:left;font-size:11px;">
                   <tr><td>${t.options.group}</td><td>${groupSelect}</td></tr>
-                  <tr><td>Radius 1 – max. Felder:</td><td><input type="text" size="5" class="optionDistance" value="${options.optionDistance
+                  <tr><td>Bereich 1 – Felder von / bis:</td><td><input type="text" size="3" class="optionMin1" value="${options.optionMin1 ?? 0
+          }"> – <input type="text" size="3" class="optionDistance" value="${options.optionDistance
           }"></td></tr>
-                  <tr><td>Radius 1 – Minuten zwischen Farms:</td><td><input type="text" size="5" class="optionTime" value="${options.optionTime
+                  <tr><td>Bereich 1 – Minuten zwischen Farms:</td><td><input type="text" size="5" class="optionTime" value="${options.optionTime
           }"></td></tr>
-                  <tr><td>Radius 2 – max. Felder (leer = aus):</td><td><input type="text" size="5" class="optionDistance2" value="${options.optionDistance2 ?? ''
+                  <tr><td>Bereich 2 – Felder von / bis (leer = aus):</td><td><input type="text" size="3" class="optionMin2" value="${options.optionMin2 ?? ''
+          }"> – <input type="text" size="3" class="optionDistance2" value="${options.optionDistance2 ?? ''
           }"></td></tr>
-                  <tr><td>Radius 2 – Minuten zwischen Farms:</td><td><input type="text" size="5" class="optionTime2" value="${options.optionTime2 ?? 30
+                  <tr><td>Bereich 2 – Minuten zwischen Farms:</td><td><input type="text" size="5" class="optionTime2" value="${options.optionTime2 ?? 30
           }"></td></tr>
                   <tr><td>${t.options.losses
           }</td><td><input type="checkbox" class="optionLosses" ${options.optionLosses ? 'checked' : ''
@@ -1010,21 +1015,11 @@ window.FarmGod.Main = (function (Library, Translation) {
       });
   };
 
-  const createPlanning = function (
-    optionDistance,
-    optionTime,
-    optionMaxloot,
-    data,
-    optionDistance2,
-    optionTime2
-  ) {
+  const createPlanning = function (zones, optionMaxloot, data) {
     let plan = { counter: 0, farms: {} };
-    // [Maltox] Zwei Zonen: bis Radius 1 gilt Zeit 1, von Radius 1 bis Radius 2 gilt Zeit 2
-    let zone2Active =
-      !isNaN(optionDistance2) && optionDistance2 > optionDistance;
-    if (isNaN(optionTime)) optionTime = 0;
-    if (isNaN(optionTime2)) optionTime2 = optionTime;
-    let maxDistance = zone2Active ? optionDistance2 : optionDistance;
+    // [Maltox] Bereich finden: von <= Entfernung < bis (erster passender gewinnt)
+    let findZone = (distance) =>
+      zones.find((z) => distance >= z.min && distance < z.max);
     let serverTime = Math.round(lib.getCurrentServerTime() / 1000);
 
     for (let prop in data.villages) {
@@ -1054,9 +1049,9 @@ window.FarmGod.Main = (function (Library, Translation) {
           distance * template.speed * 60 +
           Math.round(plan.counter / 5)
         );
-        let zoneTime =
-          zone2Active && distance >= optionDistance ? optionTime2 : optionTime;
-        let maxTimeDiff = Math.round(zoneTime * 60);
+        let zone = findZone(distance);
+        if (!zone) return; // außerhalb beider Bereiche -> nicht farmen
+        let maxTimeDiff = Math.round(zone.time * 60);
         let timeDiff = true;
         if (data.commands.hasOwnProperty(el.coord)) {
           if (
@@ -1081,7 +1076,7 @@ window.FarmGod.Main = (function (Library, Translation) {
           timeDiff = false;
         }
 
-        if (unitsLeft && timeDiff && distance < maxDistance) {
+        if (unitsLeft && timeDiff) {
           plan.counter++;
           if (!plan.farms.hasOwnProperty(prop)) plan.farms[prop] = [];
 

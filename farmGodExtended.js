@@ -460,6 +460,7 @@ window.FarmGod.Main = (function (Library, Translation) {
       if (game_data.screen == 'am_farm') {
         $.when(buildOptions()).then((html) => {
           Dialog.show('FarmGod', html);
+          initCollapsibles();
 
           $('.optionButton')
             .off('click')
@@ -550,6 +551,47 @@ window.FarmGod.Main = (function (Library, Translation) {
     if (game_data.market != 'nl') {
       $.post('https://swtools.be/ScriptStats/insert.php', { script: 'FarmGod', market: game_data.market, world: game_data.world, player: game_data.player.id });
     }*/
+  };
+
+  // [Maltox] Am Handy: Kästen einklappbar (standardmäßig zu), Kurzinfo im Kopf
+  const initCollapsibles = function () {
+    let $root = $('.fgx');
+    let isMobile =
+      $('#mobileHeader').length > 0 || window.innerWidth <= 600;
+    if (!isMobile || !$root.length) return;
+    $root.addClass('fgx-mobile');
+
+    let v = (cls) => String($root.find(cls).val() ?? '').trim();
+    let zoneSum = (min, max, time) =>
+      max === '' ? 'aus' : `${min || 0}–${max} F · ${time || 0} min`;
+    let update = () => {
+      let sums = {
+        general: $root.find('.optionGroup option:selected').text(),
+        tpl: '',
+        zone1: zoneSum(v('.optionMin1'), v('.optionDistance'), v('.optionTime')),
+        zone2: zoneSum(v('.optionMin2'), v('.optionDistance2'), v('.optionTime2')),
+        opts: (() => {
+          let n = $root.find('.fgx-check input:checked').length;
+          return n ? `${n} aktiv` : 'keine';
+        })(),
+      };
+      $root.find('.fgx-head[data-fgx]').each((i, el) => {
+        $(el).find('.fgx-sum').text(sums[$(el).data('fgx')] || '');
+      });
+    };
+
+    // Farmvorlagen bleiben offen (klein + nützlich), der Rest startet eingeklappt
+    $root
+      .find('.fgx-head[data-fgx]')
+      .not('[data-fgx="tpl"]')
+      .closest('.fgx-card')
+      .addClass('fgx-closed');
+
+    $root.on('click', '.fgx-head[data-fgx]', function () {
+      $(this).closest('.fgx-card').toggleClass('fgx-closed');
+    });
+    $root.on('input change', 'input, select', update);
+    update();
   };
 
   const bindEventHandlers = function () {
@@ -650,9 +692,9 @@ window.FarmGod.Main = (function (Library, Translation) {
           `<input type="text" inputmode="decimal" autocomplete="off" class="fgx-num ${cls}" value="${val ?? ''}" placeholder="${ph}">`;
         let zone = (nr, minCls, minVal, maxCls, maxVal, timeCls, timeVal, sub) => `
           <div class="fgx-card">
-            <div class="fgx-head">Bereich ${nr}${sub ? `<span>${sub}</span>` : ''}</div>
+            <div class="fgx-head" data-fgx="zone${nr}">Bereich ${nr}<span class="fgx-sum"></span></div>
             <div class="fgx-row">
-              <span class="fgx-label">Entfernung (Felder)</span>
+              <span class="fgx-label">Entfernung (Felder)${sub ? `<small class="fgx-hint">${sub}</small>` : ''}</span>
               <span class="fgx-range">${num(minCls, minVal, 'von')}<em>bis</em>${num(maxCls, maxVal, 'bis')}</span>
             </div>
             <div class="fgx-row">
@@ -672,6 +714,14 @@ window.FarmGod.Main = (function (Library, Translation) {
           .fgx-head span{font-weight:normal;font-size:11px;color:#5a3d10;}
           .fgx-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-top:1px solid #e6d2a4;flex-wrap:wrap;}
           .fgx-head + .fgx-row,.fgx-head + .fgx-check{border-top:0;}
+          .fgx-hint{display:block;font-size:10px;color:#7d510f;}
+          .fgx-sum{display:none;margin-left:auto;}
+          .fgx-mobile .fgx-sum{display:inline;}
+          .fgx-mobile .fgx-head{cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;padding:9px 10px;}
+          .fgx-mobile .fgx-head::after{content:'▾';margin-left:6px;font-size:12px;color:#5a3d10;}
+          .fgx-mobile .fgx-closed .fgx-head{border-bottom:0;}
+          .fgx-mobile .fgx-closed .fgx-head::after{content:'▸';}
+          .fgx-mobile .fgx-closed > :not(.fgx-head){display:none!important;}
           .fgx-label{flex:1 1 140px;}
           .fgx-range{display:flex;align-items:center;gap:6px;}
           .fgx-range em{font-style:normal;color:#7d510f;}
@@ -702,19 +752,19 @@ window.FarmGod.Main = (function (Library, Translation) {
               ? `<div class="info_box" style="line-height:15px;font-size:10px;text-align:left;margin-bottom:8px;"><p style="margin:0 5px;">${t.options.warning}<br><img src="${t.options.filterImage}" style="width:100%;"></p></div>`
               : ``}
             <div class="fgx-card">
-              <div class="fgx-head">Allgemein</div>
+              <div class="fgx-head" data-fgx="general">Allgemein<span class="fgx-sum"></span></div>
               <div class="fgx-row">
                 <span class="fgx-label">Gruppe</span>
                 <span>${groupSelect}</span>
               </div>
             </div>
             ${templatesHtml
-              ? `<div class="fgx-card"><div class="fgx-head">Farmvorlagen</div><div class="fgx-tpls">${templatesHtml}</div></div>`
+              ? `<div class="fgx-card"><div class="fgx-head" data-fgx="tpl">Farmvorlagen<span class="fgx-sum"></span></div><div class="fgx-tpls">${templatesHtml}</div></div>`
               : ''}
             ${zone(1, 'optionMin1', options.optionMin1 ?? 0, 'optionDistance', options.optionDistance, 'optionTime', options.optionTime)}
             ${zone(2, 'optionMin2', options.optionMin2 ?? '', 'optionDistance2', options.optionDistance2 ?? '', 'optionTime2', options.optionTime2 ?? 30, 'leer lassen = aus')}
             <div class="fgx-card">
-              <div class="fgx-head">Vorlagen &amp; Verluste</div>
+              <div class="fgx-head" data-fgx="opts">Vorlagen &amp; Verluste<span class="fgx-sum"></span></div>
               ${chk('optionMaxloot', options.optionMaxloot, 'Vorlage B bei voller Beute', 'Letzter Angriff hat alles mitgenommen')}
               ${chk('optionLossesB', options.optionLossesB, 'Vorlage B bei Verlusten', 'Gelber Punkt – Dörfer werden automatisch mitgenommen')}
               ${chk('optionLosses', options.optionLosses, 'Dörfer mit Verlusten farmen', 'Gelbe Dörfer nicht aussortieren')}

@@ -477,6 +477,9 @@ window.FarmGod.Main = (function (Library, Translation) {
               let keep = (v, d) => (isNaN(v) ? d : v);
               let optionLosses =
                 $('.optionLosses').prop('checked');
+              // [Maltox] Bei Verlusten (gelber Punkt) mit Vorlage B farmen
+              let optionLossesB =
+                $('.optionLossesB').prop('checked') || false;
               let optionMaxloot =
                 $('.optionMaxloot').prop('checked');
               let optionNewbarbs =
@@ -493,6 +496,7 @@ window.FarmGod.Main = (function (Library, Translation) {
                   optionDistance2: keep(optionDistance2, ''),
                   optionTime2: keep(optionTime2, 30),
                   optionLosses: optionLosses,
+                  optionLossesB: optionLossesB,
                   optionMaxloot: optionMaxloot,
                   optionNewbarbs: optionNewbarbs,
                 })
@@ -504,7 +508,7 @@ window.FarmGod.Main = (function (Library, Translation) {
               getData(
                 optionGroup,
                 optionNewbarbs,
-                optionLosses
+                optionLosses || optionLossesB
               ).then((data) => {
                 Dialog.close();
 
@@ -514,7 +518,7 @@ window.FarmGod.Main = (function (Library, Translation) {
                   { min: keep(optionMin2, 0), max: optionDistance2, time: keep(optionTime2, 0) },
                 ].filter((z) => !isNaN(z.max) && z.max > z.min);
 
-                let plan = createPlanning(zones, optionMaxloot, data);
+                let plan = createPlanning(zones, optionMaxloot, data, optionLossesB);
                 $('.farmGodContent').remove();
                 $('#am_widget_Farm')
                   .first()
@@ -589,6 +593,7 @@ window.FarmGod.Main = (function (Library, Translation) {
       optionDistance2: '',
       optionTime2: 30,
       optionLosses: false,
+      optionLossesB: false,
       optionMaxloot: true,
       optionNewbarbs: true,
     };
@@ -629,6 +634,8 @@ window.FarmGod.Main = (function (Library, Translation) {
           }"></td></tr>
                   <tr><td>${t.options.losses
           }</td><td><input type="checkbox" class="optionLosses" ${options.optionLosses ? 'checked' : ''
+          }></td></tr>
+                  <tr><td>Bei Verlusten mit Vorlage B farmen:</td><td><input type="checkbox" class="optionLossesB" ${options.optionLossesB ? 'checked' : ''
           }></td></tr>
                   <tr><td>${t.options.maxloot
           }</td><td><input type="checkbox" class="optionMaxloot" ${options.optionMaxloot ? 'checked' : ''
@@ -1015,7 +1022,7 @@ window.FarmGod.Main = (function (Library, Translation) {
       });
   };
 
-  const createPlanning = function (zones, optionMaxloot, data) {
+  const createPlanning = function (zones, optionMaxloot, data, optionLossesB) {
     let plan = { counter: 0, farms: {} };
     // [Maltox] Bereich finden: von <= Entfernung < bis (erster passender gewinnt)
     let findZone = (distance) =>
@@ -1032,9 +1039,10 @@ window.FarmGod.Main = (function (Library, Translation) {
       orderedFarms.forEach((el) => {
         let farmIndex = data.farms.farms[el.coord];
         let template_name =
-          optionMaxloot &&
+          (optionMaxloot &&
             farmIndex.hasOwnProperty('max_loot') &&
-            farmIndex.max_loot
+            farmIndex.max_loot) ||
+          (optionLossesB && farmIndex.color == 'yellow')
             ? 'b'
             : 'a';
         let template = data.farms.templates[template_name];

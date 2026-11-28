@@ -614,6 +614,32 @@ window.FarmGod.Main = (function (Library, Translation) {
 
     return $.when(buildGroupSelect(options.optionGroup)).then(
       (groupSelect) => {
+        // [Maltox] Farmvorlagen A/B kompakt anzeigen (aus der aktuellen Seite gelesen)
+        let imgBase = window.image_base || '/graphic/';
+        let templatesHtml = '';
+        try {
+          $templateRows.each((i, row) => {
+            let $row = $(row);
+            let m = ($row.prev('tr').find('a.farm_icon').first().attr('class') || '')
+              .match(/farm_icon_([ab])\b/);
+            if (!m) return;
+            let units = $row
+              .find('input[type="text"], input[type="number"]')
+              .map((j, inp) => {
+                let n = parseInt($(inp).val()) || 0;
+                let unit = ($(inp).attr('name') || '').trim().split('[')[0];
+                return n > 0 && unit
+                  ? `<span class="fgx-unit"><img src="${imgBase}unit/unit_${unit}.png" alt="${unit}">${n}</span>`
+                  : null;
+              })
+              .get()
+              .join('');
+            templatesHtml += `<div class="fgx-tpl"><span class="fgx-badge">${m[1].toUpperCase()}</span>${units || '<span class="fgx-empty">leer</span>'}</div>`;
+          });
+        } catch (e) {
+          templatesHtml = '';
+        }
+
         // [Maltox] Neues, mobilfreundliches Einstellungsfenster
         let chk = (cls, on, label, hint = '') => `
           <label class="fgx-check">
@@ -655,6 +681,12 @@ window.FarmGod.Main = (function (Library, Translation) {
           .fgx-check input{width:18px;height:18px;margin:1px 0 0;flex:0 0 auto;}
           .fgx-check b{font-weight:normal;display:block;}
           .fgx-check small{display:block;color:#7d510f;font-size:10px;margin-top:2px;}
+          .fgx-tpls{padding:6px 10px;display:flex;flex-direction:column;gap:5px;}
+          .fgx-tpl{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;font-size:11px;}
+          .fgx-badge{display:inline-block;width:18px;height:18px;line-height:18px;text-align:center;border-radius:3px;background:#7d510f;color:#fff;font-weight:bold;font-size:11px;}
+          .fgx-unit{display:inline-flex;align-items:center;gap:3px;}
+          .fgx-unit img{width:16px;height:16px;}
+          .fgx-empty{color:#a0804a;font-style:italic;}
           .fgx .optionButton{display:block;width:100%;padding:9px;font-size:14px;margin-top:4px;}
           @media (max-width:480px){
             .fgx{font-size:13px;}
@@ -676,6 +708,9 @@ window.FarmGod.Main = (function (Library, Translation) {
                 <span>${groupSelect}</span>
               </div>
             </div>
+            ${templatesHtml
+              ? `<div class="fgx-card"><div class="fgx-head">Farmvorlagen</div><div class="fgx-tpls">${templatesHtml}</div></div>`
+              : ''}
             ${zone(1, 'optionMin1', options.optionMin1 ?? 0, 'optionDistance', options.optionDistance, 'optionTime', options.optionTime)}
             ${zone(2, 'optionMin2', options.optionMin2 ?? '', 'optionDistance2', options.optionDistance2 ?? '', 'optionTime2', options.optionTime2 ?? 30, 'leer lassen = aus')}
             <div class="fgx-card">

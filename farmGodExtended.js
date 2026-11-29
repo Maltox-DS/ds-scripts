@@ -509,7 +509,8 @@ window.FarmGod.Main = (function (Library, Translation) {
               getData(
                 optionGroup,
                 optionNewbarbs,
-                optionLosses || optionLossesB
+                optionLosses,
+                optionLossesB
               ).then((data) => {
                 Dialog.close();
 
@@ -766,7 +767,7 @@ window.FarmGod.Main = (function (Library, Translation) {
             <div class="fgx-card">
               <div class="fgx-head" data-fgx="opts">Vorlagen &amp; Verluste<span class="fgx-sum"></span></div>
               ${chk('optionMaxloot', options.optionMaxloot, 'Vorlage B bei voller Beute', 'Letzter Angriff hat alles mitgenommen')}
-              ${chk('optionLossesB', options.optionLossesB, 'Vorlage B bei Verlusten', 'Gelber Punkt – Dörfer werden automatisch mitgenommen')}
+              ${chk('optionLossesB', options.optionLossesB, 'Vorlage B bei Verlusten', 'Gelber und roter Punkt – Dörfer werden automatisch mitgenommen')}
               ${chk('optionLosses', options.optionLosses, 'Dörfer mit Verlusten farmen', 'Gelbe Dörfer nicht aussortieren')}
               ${game_data.market == 'nl'
                 ? chk('optionNewbarbs', options.optionNewbarbs, t.options.newbarbs)
@@ -836,7 +837,7 @@ window.FarmGod.Main = (function (Library, Translation) {
     return html;
   };
 
-  const getData = function (group, newbarbs, losses) {
+  const getData = function (group, newbarbs, losses, lossesB) {
     let data = {
       villages: {},
       commands: {},
@@ -1112,6 +1113,8 @@ window.FarmGod.Main = (function (Library, Translation) {
         Object.entries(data.farms.farms).filter(([key, val]) => {
           return (
             !val.hasOwnProperty('color') ||
+            // [Maltox] Mit "Vorlage B bei Verlusten" bleiben gelbe UND rote Dörfer drin
+            lossesB ||
             (val.color != 'red' &&
               val.color != 'red_blue' &&
               (val.color != 'yellow' || losses))
@@ -1169,7 +1172,8 @@ window.FarmGod.Main = (function (Library, Translation) {
           (optionMaxloot &&
             farmIndex.hasOwnProperty('max_loot') &&
             farmIndex.max_loot) ||
-          (optionLossesB && farmIndex.color == 'yellow')
+          (optionLossesB &&
+            ['yellow', 'red', 'red_blue'].includes(farmIndex.color))
             ? 'b'
             : 'a';
         let template = data.farms.templates[template_name];

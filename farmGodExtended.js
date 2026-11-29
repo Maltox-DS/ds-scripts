@@ -475,6 +475,9 @@ window.FarmGod.Main = (function (Library, Translation) {
               let optionMin2 = num('.optionMin2');
               let optionDistance2 = num('.optionDistance2');
               let optionTime2 = num('.optionTime2');
+              // [Maltox] Eigene Zeit, wenn die Beute beim letzten Angriff voll war
+              let optionTimeFull1 = num('.optionTimeFull1');
+              let optionTimeFull2 = num('.optionTimeFull2');
               let keep = (v, d) => (isNaN(v) ? d : v);
               let optionLosses =
                 $('.optionLosses').prop('checked');
@@ -496,6 +499,8 @@ window.FarmGod.Main = (function (Library, Translation) {
                   optionMin2: keep(optionMin2, ''),
                   optionDistance2: keep(optionDistance2, ''),
                   optionTime2: keep(optionTime2, 30),
+                  optionTimeFull1: keep(optionTimeFull1, ''),
+                  optionTimeFull2: keep(optionTimeFull2, ''),
                   optionLosses: optionLosses,
                   optionLossesB: optionLossesB,
                   optionMaxloot: optionMaxloot,
@@ -516,8 +521,8 @@ window.FarmGod.Main = (function (Library, Translation) {
 
                 // [Maltox] Zwei Bereiche: jeweils von–bis Felder mit eigener Zeit
                 let zones = [
-                  { min: keep(optionMin1, 0), max: optionDistance, time: keep(optionTime, 0) },
-                  { min: keep(optionMin2, 0), max: optionDistance2, time: keep(optionTime2, 0) },
+                  { min: keep(optionMin1, 0), max: optionDistance, time: keep(optionTime, 0), timeFull: optionTimeFull1 },
+                  { min: keep(optionMin2, 0), max: optionDistance2, time: keep(optionTime2, 0), timeFull: optionTimeFull2 },
                 ].filter((z) => !isNaN(z.max) && z.max > z.min);
 
                 let plan = createPlanning(zones, optionMaxloot, data, optionLossesB);
@@ -563,14 +568,16 @@ window.FarmGod.Main = (function (Library, Translation) {
     $root.addClass('fgx-mobile');
 
     let v = (cls) => String($root.find(cls).val() ?? '').trim();
-    let zoneSum = (min, max, time) =>
-      max === '' ? 'aus' : `${min || 0}–${max} F · ${time || 0} min`;
+    let zoneSum = (min, max, time, full) =>
+      max === ''
+        ? 'aus'
+        : `${min || 0}–${max} F · ${time || 0}${full !== '' ? '/' + full : ''} min`;
     let update = () => {
       let sums = {
         general: $root.find('.optionGroup option:selected').text(),
         tpl: '',
-        zone1: zoneSum(v('.optionMin1'), v('.optionDistance'), v('.optionTime')),
-        zone2: zoneSum(v('.optionMin2'), v('.optionDistance2'), v('.optionTime2')),
+        zone1: zoneSum(v('.optionMin1'), v('.optionDistance'), v('.optionTime'), v('.optionTimeFull1')),
+        zone2: zoneSum(v('.optionMin2'), v('.optionDistance2'), v('.optionTime2'), v('.optionTimeFull2')),
         opts: (() => {
           let n = $root.find('.fgx-check input:checked').length;
           return n ? `${n} aktiv` : 'keine';
@@ -635,6 +642,8 @@ window.FarmGod.Main = (function (Library, Translation) {
       optionMin2: '',
       optionDistance2: '',
       optionTime2: 30,
+      optionTimeFull1: '',
+      optionTimeFull2: '',
       optionLosses: false,
       optionLossesB: false,
       optionMaxloot: true,
@@ -691,7 +700,7 @@ window.FarmGod.Main = (function (Library, Translation) {
           </label>`;
         let num = (cls, val, ph = '') =>
           `<input type="text" inputmode="decimal" autocomplete="off" class="fgx-num ${cls}" value="${val ?? ''}" placeholder="${ph}">`;
-        let zone = (nr, minCls, minVal, maxCls, maxVal, timeCls, timeVal, sub) => `
+        let zone = (nr, minCls, minVal, maxCls, maxVal, timeCls, timeVal, sub, fullCls, fullVal) => `
           <div class="fgx-card">
             <div class="fgx-head" data-fgx="zone${nr}">Bereich ${nr}<span class="fgx-sum"></span></div>
             <div class="fgx-row">
@@ -701,6 +710,10 @@ window.FarmGod.Main = (function (Library, Translation) {
             <div class="fgx-row">
               <span class="fgx-label">Min. zwischen Farms</span>
               <span class="fgx-range">${num(timeCls, timeVal, 'Min.')}<em>min</em></span>
+            </div>
+            <div class="fgx-row">
+              <span class="fgx-label">… bei voller Beute<small class="fgx-hint">leer = wie oben</small></span>
+              <span class="fgx-range">${num(fullCls, fullVal, '–')}<em>min</em></span>
             </div>
           </div>`;
 
@@ -762,8 +775,8 @@ window.FarmGod.Main = (function (Library, Translation) {
             ${templatesHtml
               ? `<div class="fgx-card"><div class="fgx-head" data-fgx="tpl">Farmvorlagen<span class="fgx-sum"></span></div><div class="fgx-tpls">${templatesHtml}</div></div>`
               : ''}
-            ${zone(1, 'optionMin1', options.optionMin1 ?? 0, 'optionDistance', options.optionDistance, 'optionTime', options.optionTime)}
-            ${zone(2, 'optionMin2', options.optionMin2 ?? '', 'optionDistance2', options.optionDistance2 ?? '', 'optionTime2', options.optionTime2 ?? 30, 'leer lassen = aus')}
+            ${zone(1, 'optionMin1', options.optionMin1 ?? 0, 'optionDistance', options.optionDistance, 'optionTime', options.optionTime, '', 'optionTimeFull1', options.optionTimeFull1 ?? '')}
+            ${zone(2, 'optionMin2', options.optionMin2 ?? '', 'optionDistance2', options.optionDistance2 ?? '', 'optionTime2', options.optionTime2 ?? 30, 'leer lassen = aus', 'optionTimeFull2', options.optionTimeFull2 ?? '')}
             <div class="fgx-card">
               <div class="fgx-head" data-fgx="opts">Vorlagen &amp; Verluste<span class="fgx-sum"></span></div>
               ${chk('optionMaxloot', options.optionMaxloot, 'Vorlage B bei voller Beute', 'Letzter Angriff hat alles mitgenommen')}
@@ -1190,7 +1203,11 @@ window.FarmGod.Main = (function (Library, Translation) {
         );
         let zone = findZone(distance);
         if (!zone) return; // außerhalb beider Bereiche -> nicht farmen
-        let maxTimeDiff = Math.round(zone.time * 60);
+        let zoneTime =
+          farmIndex.max_loot && !isNaN(zone.timeFull) && zone.timeFull !== ''
+            ? zone.timeFull
+            : zone.time;
+        let maxTimeDiff = Math.round(zoneTime * 60);
         let timeDiff = true;
         if (data.commands.hasOwnProperty(el.coord)) {
           if (

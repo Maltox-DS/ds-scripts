@@ -1204,9 +1204,11 @@ window.FarmGod.Main = (function (Library, Translation) {
         let zone = findZone(distance);
         if (!zone) return; // außerhalb beider Bereiche -> nicht farmen
 
-        // [Maltox] Dörfer mit Verlusten (gelb/rot): nichts schicken, solange
-        // schon irgendein Angriff dorthin unterwegs ist – erst den neuen Bericht abwarten
+        // [Maltox] Nur bei "Vorlage B bei Verlusten": Dörfer mit Verlusten (gelb/rot)
+        // bekommen nichts, solange schon ein Angriff dorthin unterwegs ist –
+        // erst den neuen Bericht abwarten
         if (
+          optionLossesB &&
           ['yellow', 'red', 'red_blue'].includes(farmIndex.color) &&
           data.commands.hasOwnProperty(el.coord) &&
           data.commands[el.coord].length > 0

@@ -1203,6 +1203,16 @@ window.FarmGod.Main = (function (Library, Translation) {
         );
         let zone = findZone(distance);
         if (!zone) return; // außerhalb beider Bereiche -> nicht farmen
+
+        // [Maltox] Dörfer mit Verlusten (gelb/rot): nichts schicken, solange
+        // schon irgendein Angriff dorthin unterwegs ist – erst den neuen Bericht abwarten
+        if (
+          ['yellow', 'red', 'red_blue'].includes(farmIndex.color) &&
+          data.commands.hasOwnProperty(el.coord) &&
+          data.commands[el.coord].length > 0
+        ) {
+          return;
+        }
         let zoneTime =
           farmIndex.max_loot && !isNaN(zone.timeFull) && zone.timeFull !== ''
             ? zone.timeFull

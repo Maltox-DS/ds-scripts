@@ -854,6 +854,8 @@ window.FarmGod.Main = (function (Library, Translation) {
     let data = {
       villages: {},
       commands: {},
+      commandUnits: {}, // [Maltox] Truppen der laufenden Angriffe je Ziel
+      commandUnitsParsed: false,
       farms: { templates: {}, farms: {} },
     };
 
@@ -955,8 +957,24 @@ window.FarmGod.Main = (function (Library, Translation) {
     };
 
     let commandsProcessor = ($html) => {
-      $html
-        .find('#commands_table')
+      // [Maltox] Einheiten-Spalten aus der Kopfzeile der Befehlsübersicht bestimmen
+      let $table = $html.find('#commands_table');
+      let unitCols = {};
+      let col = 0;
+      $table
+        .find('tr')
+        .first()
+        .children('th, td')
+        .each((i, th) => {
+          let span = parseInt($(th).attr('colspan')) || 1;
+          let src = $(th).find('img').attr('src') || '';
+          let m = src.match(/unit_([a-z]+)(?:@2x)?\.(?:png|webp|gif)/);
+          if (m && span === 1) unitCols[col] = m[1];
+          col += span;
+        });
+      if (Object.keys(unitCols).length > 0) data.commandUnitsParsed = true;
+
+      $table
         .find('.row_a, .row_ax, .row_b, .row_bx')
         .map((i, el) => {
           let $el = $(el);
@@ -969,6 +987,22 @@ window.FarmGod.Main = (function (Library, Translation) {
           if (coord) {
             if (!data.commands.hasOwnProperty(coord))
               data.commands[coord] = [];
+            // [Maltox] Truppen dieses Befehls merken
+            if (data.commandUnitsParsed) {
+              let units = {};
+              let c = 0;
+              $el.children('td').each((j, td) => {
+                let span = parseInt($(td).attr('colspan')) || 1;
+                if (unitCols.hasOwnProperty(c)) {
+                  let n = parseInt($(td).text().replace(/\D/g, '')) || 0;
+                  if (n > 0) units[unitCols[c]] = n;
+                }
+                c += span;
+              });
+              if (!data.commandUnits.hasOwnProperty(coord))
+                data.commandUnits[coord] = [];
+              data.commandUnits[coord].push(units);
+            }
             return data.commands[coord].push(
               Math.round(
                 lib.timestampFromString(
@@ -1016,6 +1050,18 @@ window.FarmGod.Main = (function (Library, Translation) {
                   return $(element).val().toNumber();
                 })
                 .get(),
+              // [Maltox] Einheiten der Vorlage als {name: anzahl}, um laufende B-Angriffe zu erkennen
+              unitMap: (() => {
+                let m = {};
+                $el
+                  .find('input[type="text"], input[type="number"]')
+                  .each((index, element) => {
+                    let name = ($(element).attr('name') || '').trim().split('[')[0];
+                    let n = parseInt($(element).val()) || 0;
+                    if (name && n > 0) m[name] = n;
+                  });
+                return m;
+              })(),
               speed: Math.max(
                 ...$el
                   .find(
@@ -1213,15 +1259,44 @@ window.FarmGod.Main = (function (Library, Translation) {
         let zone = findZone(distance);
         if (!zone) return; // außerhalb beider Bereiche -> nicht farmen
 
-        // [Maltox] Nur bei "Vorlage B bei Verlusten": Dörfer mit Verlusten (gelb/rot)
-        // bekommen nichts, solange schon ein Angriff dorthin unterwegs ist –
-        // erst den neuen Bericht abwarten
-        if (
+        // [Maltox] Nur bei "Vorlage B bei Verlusten": Verlust-Dörfer (gelb/rot)
+        // bekommen B, sobald kein B mehr dorthin unterwegs ist. Laufende A-Angriffe
+        // blockieren nicht, und Zeitabstände gelten hier nicht – B soll schnell los.
+        let lossB =
           optionLossesB &&
-          ['yellow', 'red', 'red_blue'].includes(farmIndex.color) &&
-          data.commands.hasOwnProperty(el.coord) &&
-          data.commands[el.coord].length > 0
-        ) {
+          ['yellow', 'red', 'red_blue'].includes(farmIndex.color);
+        if (lossB) {
+          let running = data.commands[el.coord] || [];
+          let runningUnits = data.commandUnits[el.coord] || [];
+          let bMap = template.unitMap || {};
+          let isB = (u) => {
+            let keys = new Set([...Object.keys(bMap), ...Object.keys(u)]);
+            if (!Object.keys(bMap).length) return false;
+            for (let k of keys) if ((u[k] || 0) !== (bMap[k] || 0)) return false;
+            return true;
+          };
+          let bRunning = data.commandUnitsParsed
+            ? runningUnits.some(isB)
+            : running.length > 0; // Truppen unbekannt -> sicherheitshalber alles blockiert
+          if (bRunning || !unitsLeft) return;
+
+          plan.counter++;
+          if (!plan.farms.hasOwnProperty(prop)) plan.farms[prop] = [];
+          plan.farms[prop].push({
+            origin: {
+              coord: prop,
+              name: data.villages[prop].name,
+              id: data.villages[prop].id,
+            },
+            target: { coord: el.coord, id: farmIndex.id },
+            fields: distance,
+            template: { name: template_name, id: template.id },
+          });
+          data.villages[prop].units = unitsLeft;
+          if (!data.commands.hasOwnProperty(el.coord)) data.commands[el.coord] = [];
+          data.commands[el.coord].push(arrival);
+          if (!data.commandUnits.hasOwnProperty(el.coord)) data.commandUnits[el.coord] = [];
+          data.commandUnits[el.coord].push(Object.assign({}, bMap));
           return;
         }
         let zoneTime =

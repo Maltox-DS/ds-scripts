@@ -1173,11 +1173,20 @@ window.FarmGod.Main = (function (Library, Translation) {
     let serverTime = Math.round(lib.getCurrentServerTime() / 1000);
 
     for (let prop in data.villages) {
+      // [Maltox] Mit "Vorlage B bei Verlusten" kommen Verlust-Dörfer zuerst dran,
+      // damit die Truppen für B nicht vorher von A-Farms verbraucht werden.
+      let isLossB = (key) =>
+        optionLossesB &&
+        ['yellow', 'red', 'red_blue'].includes(data.farms.farms[key].color);
       let orderedFarms = Object.keys(data.farms.farms)
         .map((key) => {
-          return { coord: key, dis: lib.getDistance(prop, key) };
+          return {
+            coord: key,
+            dis: lib.getDistance(prop, key),
+            prio: isLossB(key) ? 0 : 1,
+          };
         })
-        .sort((a, b) => (a.dis > b.dis ? 1 : -1));
+        .sort((a, b) => a.prio - b.prio || a.dis - b.dis);
 
       orderedFarms.forEach((el) => {
         let farmIndex = data.farms.farms[el.coord];

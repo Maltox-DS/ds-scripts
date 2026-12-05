@@ -908,10 +908,15 @@ window.FarmGod.Main = (function (Library, Translation) {
                 skipUnits.indexOf(game_data.units[index]) === -1
             );
 
+            // [Maltox] Alle Einheiten nach Namen (inkl. Rammen/Katas/Paladin)
+            const unitMap = {};
+            game_data.units.forEach((u, i) => (unitMap[u] = units[i] || 0));
+
             data.villages[coord] = {
               name: name,
               id: villageId,
               units: filteredUnits,
+              unitMap: unitMap,
             };
           } catch (e) {
             console.error('Error processing village data:', e);
@@ -942,12 +947,20 @@ window.FarmGod.Main = (function (Library, Translation) {
               })
               .get();
 
+            // [Maltox] Alle Einheiten nach Namen (inkl. Rammen/Katas/Paladin)
+            let unitMap = {};
+            $el.find('.unit-item').each((index, element) => {
+              if (game_data.units[index])
+                unitMap[game_data.units[index]] = $(element).text().toNumber() || 0;
+            });
+
             return (data.villages[$qel.text().toCoord()] = {
               name: $qel.data('text'),
               id: parseInt(
                 $el.find('.quickedit-vn').first().data('id')
               ),
               units: units,
+              unitMap: unitMap,
             });
           });
       }
@@ -1249,6 +1262,16 @@ window.FarmGod.Main = (function (Library, Translation) {
           data.villages[prop].units,
           template.units
         );
+        // [Maltox] Zusätzlich nach Einheiten-Namen prüfen – auch Rammen, Katas
+        // und Paladin, die das Original nicht mitgezählt hat
+        let mapLeft = null;
+        if (data.villages[prop].unitMap && template.unitMap) {
+          mapLeft = Object.assign({}, data.villages[prop].unitMap);
+          for (let u in template.unitMap) {
+            mapLeft[u] = (mapLeft[u] || 0) - template.unitMap[u];
+            if (mapLeft[u] < 0) unitsLeft = false;
+          }
+        }
 
         let distance = lib.getDistance(prop, el.coord);
         let arrival = Math.round(
@@ -1293,6 +1316,7 @@ window.FarmGod.Main = (function (Library, Translation) {
             template: { name: template_name, id: template.id },
           });
           data.villages[prop].units = unitsLeft;
+          if (mapLeft) data.villages[prop].unitMap = mapLeft;
           if (!data.commands.hasOwnProperty(el.coord)) data.commands[el.coord] = [];
           data.commands[el.coord].push(arrival);
           if (!data.commandUnits.hasOwnProperty(el.coord)) data.commandUnits[el.coord] = [];
@@ -1344,6 +1368,7 @@ window.FarmGod.Main = (function (Library, Translation) {
           });
 
           data.villages[prop].units = unitsLeft;
+          if (mapLeft) data.villages[prop].unitMap = mapLeft;
           data.commands[el.coord].push(arrival);
         }
       });

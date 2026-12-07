@@ -122,6 +122,46 @@ Die zweite Zeile ist die Testversion mit Diagnose-Ausgaben in der Konsole (F12).
 - AG: nur die Einheitenkosten (40.000 / 50.000 / 50.000) – Münzen separat anfordern.
 - Tampermonkey-Skripte können nicht in die Skriptbibliothek aufgenommen werden.
 
+## Stammstatistik by Maltox
+
+Statistik-Panel für Spieler und Stämme – Nachbau und Erweiterung von „Tribe Stats“ (Shinko to Kuma).
+Zeigt BGA/BGV/BGU, Punkte, Dörfer, Eroberungen/Verluste und Tagesrekorde (Beute, geplünderte Dörfer, Sammeln, Eroberungen)
+mit Verlauf, Sortierung, Filter und Export als BBCode/CSV.
+
+### Einbinden (Schnellleiste → Ziel-URL)
+
+```
+javascript:$.getScript('https://cdn.jsdelivr.net/gh/Maltox-DS/ds-scripts@main/ds-stammstatistik.user.js');void 0;
+```
+
+Alternativ in Tampermonkey „Aus URL installieren“ (Updates kommen dann automatisch):
+
+```
+https://raw.githubusercontent.com/Maltox-DS/ds-scripts/main/ds-stammstatistik.user.js
+```
+
+Nur eine der beiden Varianten verwenden.
+
+### Wo es läuft
+
+- **Spielerrangliste** (auch Kontinent, besiegte Gegner, Tagesbeste) – Tabelle aller Spieler der Seite
+- **Stammesrangliste** (auch Kontinent, besiegte Gegner) – Vergleich der Stämme inkl. Punkte und BGA pro Mitglied
+- **Stamm → Mitglieder** (auch Truppen/Verteidigung/Gebäude) und **Stammesprofil** – Tabelle aller Mitglieder
+- **Spielerprofil** (auch das eigene) – kompakte Übersicht mit Veränderung; nutzt auch Werte aus früheren Stammes-Abrufen
+
+### Funktionen
+
+- **Spalten ⚙ / Werte ⚙** – frei wählbar, was angezeigt wird (getrennt für Spieler und Stämme). Abgefragt wird nur, was angehakt ist;
+vorher wird angezeigt, wie viele Abfragen das ergibt.
+- **Daten holen** – Abfragen gibt es nur nach diesem Klick, beim Öffnen einer Seite wird nichts geladen. Abbrechen jederzeit möglich.
+- **Verlauf** – die letzten 20 Abrufe je Seite werden im Browser gespeichert, Veränderung grün/rot („+X seit …“), Vergleichsstand wählbar.
+- **Kennzahlen** – BGA pro Punkt, Anteil am BGA, Summenzeile; bei Stämmen Punkte und BGA pro Mitglied.
+- **Eroberungen** – erobert/verloren gesamt und der letzten 7 Tage, davon Barbaren und stammesintern.
+- **Export** – BBCode (Forum/Nachrichten) und CSV für deutsches Excel (auch als Download).
+- Gesamtwerte, Punkte und Eroberungen kommen aus den Weltdaten und werden 1 Stunde zwischengespeichert;
+Tagesrekorde kosten eine Abfrage pro Spieler und Spalte (300 ms Pause dazwischen).
+- Ein Klick auf die Überschrift klappt das Panel ein; ein zweiter Klick auf den Schnellleisten-Link ebenso.
+
 ## Alte Datei
 
 `massScavenge_AlleProfile.js` ist der frühere Name und wird nicht mehr aktualisiert.

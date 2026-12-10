@@ -510,6 +510,7 @@ var premiumBtnEnabled = false;
     }
     function captureVillages() {
         var list = (typeof scavengeInfo !== 'undefined' && scavengeInfo) || [];
+        try { if (list.length) retSaveSnapshot(list); } catch (e) {}
         list.forEach(function (v) {
             if (!v || v.village_id == null) return;
             var free = null;
@@ -716,28 +717,32 @@ var premiumBtnEnabled = false;
     }
 
     /* ---------- Rückkehrzeiten für die Raubzug-Leiste (Tampermonkey) im Browser speichern ----------
-       Format: { p: Spieler-ID, at: Stand (ms), full: true wenn aus der Übersicht, s: { "dorf_stufe": [Name, Rückkehr in s, 0 = frei] } } */
+       Format: { p: Spieler-ID, at: letzte Prüfung (ms), s: { "dorf_stufe": [Name, Rückkehr in s (0 = frei), geprüft am (ms)] } }
+       Neue Daten werden je Dorf eingemischt; jede Stufe trägt ihren eigenen Prüf-Zeitpunkt. */
     var RET_KEY = 'msReturns', retEst = {};
     function retPlayer() { return String((game_data.player && game_data.player.id) || ''); }
     function retLoad() { try { var o = JSON.parse(lsGet(RET_KEY)); if (o && o.s && o.p === retPlayer()) return o; } catch (e) {} return null; }
     function retSaveSnapshot(list) {
-        var s = {};
+        var o = retLoad() || { p: retPlayer(), s: {} }, now = nowMs();
         list.forEach(function (v) {
+            if (!v || v.village_id == null || !v.options) return;
             [1, 2, 3, 4].forEach(function (k) {
-                var o = v.options && v.options[k]; if (!o || o.is_locked) return;
-                var sq = o.scavenging_squad;
-                s[v.village_id + '_' + k] = [vName(v, true), sq ? +(sq.return_time || 0) : 0];
+                var op = v.options[k], key = v.village_id + '_' + k;
+                if (!op || op.is_locked) { delete o.s[key]; return; }
+                var sq = op.scavenging_squad;
+                o.s[key] = [vName(v, true), sq ? +(sq.return_time || 0) : 0, now];
             });
         });
-        lsSet(RET_KEY, JSON.stringify({ p: retPlayer(), at: nowMs(), full: true, s: s }));
+        o.at = now;
+        lsSet(RET_KEY, JSON.stringify(o));
     }
     function retMarkSent(reqs) {
-        var o = retLoad() || { p: retPlayer(), at: nowMs(), full: false, s: {} };
+        var o = retLoad() || { p: retPlayer(), at: 0, s: {} }, now = nowMs();
         reqs.forEach(function (r) {
             var key = r.village_id + '_' + r.option_id, t = retEst[key];
-            if (t) o.s[key] = [String(villageInfo(r.village_id).name).replace(/\s*K\d+\s*$/, ''), Math.round(t / 1000)];
+            if (t) o.s[key] = [String(villageInfo(r.village_id).name).replace(/\s*K\d+\s*$/, ''), Math.round(t / 1000), now];
         });
-        o.sent = nowMs();
+        o.sent = now;
         lsSet(RET_KEY, JSON.stringify(o));
     }
 

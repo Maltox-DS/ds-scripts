@@ -62,9 +62,12 @@ Zum sofortigen Testen statt `@main` den Commit-Hash verwenden (z. B. `@abc1234`)
 
 ## Raubzug-Leiste by Maltox
 
-Zeigt auf **jeder Spielseite** oben eine kleine Leiste: wie viele Raubzug-Stufen jetzt frei sind und wann die nächsten
-zurückkommen (ähnliche Zeiten innerhalb von 10 Minuten zusammengefasst, Restzeit läuft live). Ein Klick auf „⛏ Raubzug“
-klappt auf, welche Dörfer und Stufen wann frei werden.
+Zeigt auf **jeder Spielseite** oben eine Raubzug-Kachelleiste im Stil der Raubzug-Übersicht:
+
+- **Jetzt frei** (grün) – oder **Frei?** (orange), wenn freie Stufen nicht frisch geprüft sind (siehe unten).
+- **Nächste Rückkehr / Danach** – die nächsten Zeitpunkte mit Restzeit (live) und Anzahl Stufen;
+  Zeiten innerhalb von 10 Minuten werden zusammengefasst.
+- **Dörfer ▾** klappt eine Tabelle auf: je Dorf und Stufe Restzeit, „frei“ oder „frei?“.
 
 ### Tampermonkey
 
@@ -76,14 +79,16 @@ https://raw.githubusercontent.com/Maltox-DS/ds-scripts/main/raubzugLeiste.user.j
 
 Wie bei „Rohstoffe anfordern“ ist das nur ein Loader; der Code steht in `raubzugLeiste.js`.
 
-### Woher die Zeiten kommen
+### Woher die Zeiten kommen – und wann sie unsicher sind
 
-- **Mass Scavenge Extended** speichert die Rückkehrzeiten im Browser – beim Abschicken aus der Vorschau
-  und beim Öffnen von Übersicht/Statistik (dann vollständig für alle Dörfer).
-- Die Leiste **liest nur diesen Speicher** und zählt herunter. Sie fragt den Server von selbst nichts.
-- **↻ laden** (nur per Klick) liest die Massen-Raubzug-Seiten einmal, z. B. an einem anderen PC/Browser
-  („unbekannt in diesem Browser“) oder nachdem woanders abgeschickt wurde. Rechts steht, von wann der Stand ist.
-- Von Hand im Spiel abgeschickte Raubzüge kennt die Leiste erst nach ↻ oder nach dem Öffnen der Übersicht.
+- **Mass Scavenge Extended** speichert die Zeiten im Browser: beim Berechnen, beim Abschicken aus der Vorschau
+  und beim Öffnen von Übersicht/Statistik. Öffnest du die Massen-Raubzug-Seite im Spiel, liest die Leiste sie dort mit.
+- Jede Stufe trägt ihren **Prüf-Zeitpunkt**. **Laufende Raubzüge sind immer sicher** – auch ein anderes Gerät kann
+  sie nicht vorher neu belegen. Unsicher sind nur **freie Stufen**: Ist eine Stufe nach der letzten Prüfung frei geworden
+  oder wurde sie länger als 10 Minuten nicht geprüft, steht dort **„frei?“** – sie könnte schon an einem anderen
+  Gerät abgeschickt worden sein.
+- **↻ prüfen** (nur per Klick) liest die Massen-Raubzug-Seiten einmal neu. Von selbst fragt die Leiste den Server nichts.
+- In einem neuen Browser steht zuerst „noch unbekannt“ – einmal ↻ prüfen.
 
 ## Rohstoffe anfordern by Maltox
 

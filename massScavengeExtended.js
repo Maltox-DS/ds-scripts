@@ -402,13 +402,14 @@ var premiumBtnEnabled = false;
             '<button type="button" class="btn" id="msStats" title="Rückkehrzeiten und Beute unterwegs">Statistik</button> ';
         box.prepend(
             '<div id="msProfileBar" style="' + (newUi ? '' : 'padding:6px 90px 6px 6px;background:#f4e4bc;color:#000;line-height:26px;position:sticky;top:0') + '">' +
-            '<b>Profil:</b> <select id="msProfileSel">' + opts + '</select> ' +
+            /* Gruppen, die nie mitten drin umbrechen (ms-pg); die Leiste bricht nur zwischen den Gruppen um */
+            '<span class="ms-pg"><b>Profil:</b> <select id="msProfileSel">' + opts + '</select> ' +
             '<button type="button" class="btn" id="msProfileNew">Neu</button> ' +
             '<button type="button" class="btn" id="msProfileRen">Umbenennen</button> ' +
-            '<button type="button" class="btn" id="msProfileDel">Löschen</button> ' + actions +
-            (newUi ? ' &nbsp; ' : '<br>') + '<b>Dorfgruppe:</b> <span id="msGroupWrap">lädt…</span>' +
-            ' &nbsp; <label title="Nur das Dorf berechnen, in dem du gerade bist"><input type="checkbox" id="msOnlyCur"' + (onlyCurrent() ? ' checked' : '') + '> nur aktuelles Dorf</label>' +
-            ' &nbsp; <label title="Nach Berechnen/Übersicht wieder die Dorfgruppe auswählen, die vorher im Spiel aktiv war (1 zusätzliche Seitenabfrage)"><input type="checkbox" id="msRestore"' + (restoreOn() ? ' checked' : '') + '> Gruppe wiederherstellen</label>' +
+            '<button type="button" class="btn" id="msProfileDel">Löschen</button></span> ' + (actions ? '<span class="ms-pg">' + actions + '</span>' : '') +
+            (newUi ? ' ' : '<br>') + '<span class="ms-pg"><b>Dorfgruppe:</b> <span id="msGroupWrap">lädt…</span></span>' +
+            ' <span class="ms-pg ms-opts"><label title="Nur das Dorf berechnen, in dem du gerade bist"><input type="checkbox" id="msOnlyCur"' + (onlyCurrent() ? ' checked' : '') + '> nur aktuelles Dorf</label>' +
+            '<label title="Nach Berechnen/Übersicht wieder die Dorfgruppe auswählen, die vorher im Spiel aktiv war (1 zusätzliche Seitenabfrage)"><input type="checkbox" id="msRestore"' + (restoreOn() ? ' checked' : '') + '> Gruppe wiederherstellen</label></span>' +
             '</div>'
         );
 
@@ -1239,6 +1240,10 @@ var premiumBtnEnabled = false;
             '#msNewUI .ms-h{background:linear-gradient(#c1a264,#a4884d);padding:7px 10px;font-weight:bold;font-size:14px;border-bottom:1px solid #804000;display:flex;align-items:center;gap:8px;cursor:move;position:sticky;top:0;z-index:2}' +
             '#msNewUI .ms-h .sp{flex:1}#msNewUI .ms-h small{font-weight:normal;font-size:11px;color:#5a3c10}' +
             '#msNewUI .ms-barslot{padding:8px 10px;background:#ecd9a8;border-bottom:1px solid #c1a264;line-height:26px}' +
+            '#msNewUI #msProfileBar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px}' +
+            '#msProfileBar .ms-pg{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}' +
+            '#msProfileBar .ms-pg label{display:inline-flex;align-items:center;gap:3px;white-space:nowrap;margin:0}' +
+            '#msProfileBar .ms-opts{gap:12px}' +
             '#msNewUI .ms-grid{display:grid;grid-template-columns:1.15fr 1fr;gap:10px;padding:10px}' +
             '#msNewUI .ms-col{display:flex;flex-direction:column;gap:10px}' +
             '#msNewUI .ms-card{background:#fff5da;border:1px solid #c1a264;border-radius:3px}' +

@@ -119,17 +119,24 @@
         '#rzLeiste .rz-load.btn{padding:1px 6px;margin:0;font-size:11px;line-height:15px}' +
         '#rzLeiste .rz-tab{padding:0 4px 4px;overflow-x:auto}' +
         /* Tabelle: Schrift, Farben und Kopfzeilen kommen vom Spiel (class="vis", row_a/row_b, Links) */
-        '#rzLeiste table.vis{width:100%}' +
-        '#rzLeiste table.vis th{white-space:nowrap}' +
+        /* Tabelle wie die Spieltabellen (Farm-Assistent): die Spiel-Stile gelten im Kopf nicht, darum hier nachgebaut */
+        '#rzLeiste table.vis{width:100%;border-collapse:separate;border-spacing:0;border:1px solid #7d510f;font:normal 12px Verdana,Arial,sans-serif;color:#000;background:#f4e4bc}' +
+        '#rzLeiste table.vis th{white-space:nowrap;text-align:left;font-weight:bold;padding:4px 6px;color:#000;' +
+        'background:linear-gradient(#e0c890,#c1a264 60%,#b3955a)!important;border-right:1px solid #9c7b45;border-bottom:1px solid #7d510f}' +
+        '#rzLeiste table.vis th:last-child,#rzLeiste table.vis td:last-child{border-right:0}' +
+        '#rzLeiste table.vis td{white-space:nowrap;padding:4px 6px;border-right:1px solid #d6bf8e;border-bottom:1px solid #d6bf8e}' +
+        '#rzLeiste table.vis tr:last-child td{border-bottom:0}' +
+        '#rzLeiste table.vis tr.row_a td{background:#f4e4bc}#rzLeiste table.vis tr.row_b td{background:#fff5da}' +
+        '#rzLeiste table.vis tr:hover td{background:#fbeccc}' +
+        '#rzLeiste table.vis td a{color:#603000;text-decoration:none}#rzLeiste table.vis td a:hover{text-decoration:underline}' +
         '#rzLeiste table.vis th.c,#rzLeiste table.vis td.c{text-align:center}' +
-        '#rzLeiste table.vis td{white-space:nowrap}' +
-        '#rzLeiste table.vis td.rz-d{width:14px;text-align:center}' +
+        '#rzLeiste table.vis td.rz-d{width:14px;text-align:center;padding:4px 3px}' +
         '#rzLeiste table.vis td.free{color:#0a7a0a;font-weight:bold}' +
         '#rzLeiste table.vis td.unsure{color:#c06000;font-weight:bold}' +
         '#rzLeiste table.vis td.soon{color:#0a7a0a}' +
         '#rzLeiste table.vis td.lock{color:#a4884d;font-weight:normal}' +
         '#rzLeiste table.vis td.t{font-weight:bold}' +
-        '#rzLeiste table.vis tr.cur td{background:#fff9e8}';
+        '#rzLeiste table.vis tr.cur td{background:#fff9e8!important}';
 
     /* Platz im Kopf: direkt unter der Leiste mit Dorfname und Rohstoffen; sonst oben im Inhalt */
     function place(el) {

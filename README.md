@@ -60,6 +60,31 @@ Zum sofortigen Testen statt `@main` den Commit-Hash verwenden (z. B. `@abc1234`)
   nächste freie Stufe, erste/letzte Rückkehr, Beute je Stufe und eine Rangliste der Dörfer nach Beute/h.
 - **Mindestens 10 Einheiten** – Züge mit weniger als 10 Einheiten werden entfernt.
 
+## Raubzug-Leiste by Maltox
+
+Zeigt auf **jeder Spielseite** oben eine kleine Leiste: wie viele Raubzug-Stufen jetzt frei sind und wann die nächsten
+zurückkommen (ähnliche Zeiten innerhalb von 10 Minuten zusammengefasst, Restzeit läuft live). Ein Klick auf „⛏ Raubzug“
+klappt auf, welche Dörfer und Stufen wann frei werden.
+
+### Tampermonkey
+
+Einmal installieren: in Tampermonkey „Aus URL installieren“:
+
+```
+https://raw.githubusercontent.com/Maltox-DS/ds-scripts/main/raubzugLeiste.user.js
+```
+
+Wie bei „Rohstoffe anfordern“ ist das nur ein Loader; der Code steht in `raubzugLeiste.js`.
+
+### Woher die Zeiten kommen
+
+- **Mass Scavenge Extended** speichert die Rückkehrzeiten im Browser – beim Abschicken aus der Vorschau
+  und beim Öffnen von Übersicht/Statistik (dann vollständig für alle Dörfer).
+- Die Leiste **liest nur diesen Speicher** und zählt herunter. Sie fragt den Server von selbst nichts.
+- **↻ laden** (nur per Klick) liest die Massen-Raubzug-Seiten einmal, z. B. an einem anderen PC/Browser
+  („unbekannt in diesem Browser“) oder nachdem woanders abgeschickt wurde. Rechts steht, von wann der Stand ist.
+- Von Hand im Spiel abgeschickte Raubzüge kennt die Leiste erst nach ↻ oder nach dem Öffnen der Übersicht.
+
 ## Rohstoffe anfordern by Maltox
 
 Fordert Rohstoffe für einen Ausbau, Münzen oder AGs aus mehreren eigenen Dörfern an –

@@ -680,6 +680,7 @@ var premiumBtnEnabled = false;
                     dur = (Math.pow(Math.pow(loot, 2) * 100, p.exp) + (p.init || 0)) * p.fac;
                     ret = fmtTime(now + dur * 1000);
                     lastRet = Math.max(lastRet, now + dur * 1000);
+                    retEst[r.village_id + '_' + r.option_id] = now + dur * 1000;
                 }
                 totLoot += loot; stageLoot[r.option_id] += loot;
                 rows += '<tr class="v' + (vi_idx & 1) + '">' +
@@ -714,10 +715,37 @@ var premiumBtnEnabled = false;
         box(html, 'Raubzug-Vorschau', foot);
     }
 
+    /* ---------- Rückkehrzeiten für die Raubzug-Leiste (Tampermonkey) im Browser speichern ----------
+       Format: { p: Spieler-ID, at: Stand (ms), full: true wenn aus der Übersicht, s: { "dorf_stufe": [Name, Rückkehr in s, 0 = frei] } } */
+    var RET_KEY = 'msReturns', retEst = {};
+    function retPlayer() { return String((game_data.player && game_data.player.id) || ''); }
+    function retLoad() { try { var o = JSON.parse(lsGet(RET_KEY)); if (o && o.s && o.p === retPlayer()) return o; } catch (e) {} return null; }
+    function retSaveSnapshot(list) {
+        var s = {};
+        list.forEach(function (v) {
+            [1, 2, 3, 4].forEach(function (k) {
+                var o = v.options && v.options[k]; if (!o || o.is_locked) return;
+                var sq = o.scavenging_squad;
+                s[v.village_id + '_' + k] = [vName(v, true), sq ? +(sq.return_time || 0) : 0];
+            });
+        });
+        lsSet(RET_KEY, JSON.stringify({ p: retPlayer(), at: nowMs(), full: true, s: s }));
+    }
+    function retMarkSent(reqs) {
+        var o = retLoad() || { p: retPlayer(), at: nowMs(), full: false, s: {} };
+        reqs.forEach(function (r) {
+            var key = r.village_id + '_' + r.option_id, t = retEst[key];
+            if (t) o.s[key] = [String(villageInfo(r.village_id).name).replace(/\s*K\d+\s*$/, ''), Math.round(t / 1000)];
+        });
+        o.sent = nowMs();
+        lsSet(RET_KEY, JSON.stringify(o));
+    }
+
     var sentCount = 0, lastPreview = null;
     function groupDone(gr, btn, ok) {
         btn.value = ok ? 'Gesendet ✓' : 'Fehler';
         if (!ok) return;
+        try { retMarkSent(gr.reqs); } catch (e) {}
         gr.sent = true;
         sentCount++;
         if (sentCount >= sendList.length) {
@@ -922,6 +950,7 @@ var premiumBtnEnabled = false;
         window.__msLastGroup = lsGet('msDefaultGroup') || '0';
         (function next() {
             if (p >= pages) {
+                try { if (all.length) retSaveSnapshot(all); } catch (e) {}
                 if (onlyCurrent()) all = all.filter(function (v) { return String(v.village_id) === String(game_data.village && game_data.village.id); });
                 restoreGroup();
                 if (!all.length) return box('Keine Dörfer gefunden.', title);

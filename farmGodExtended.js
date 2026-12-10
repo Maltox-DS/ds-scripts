@@ -1219,9 +1219,30 @@ window.FarmGod.Main = (function (Library, Translation) {
       findNewbarbs(),
     ])
       .then(filterFarms)
+      .then(() => restorePreviousGroup(group))
       .then(() => {
         return data;
       });
+  };
+
+  // [Maltox] Das Laden der Truppenübersicht mit einer Gruppe stellt im Spiel die
+  // ausgewählte Gruppe um. Danach wieder auf die Gruppe zurückschalten, die beim
+  // Laden der Seite aktiv war – nur wenn sie sich tatsächlich unterscheidet.
+  const restorePreviousGroup = function (usedGroup) {
+    let prev =
+      typeof game_data !== 'undefined' && game_data.group_id !== undefined
+        ? String(game_data.group_id)
+        : null;
+    if (prev === null || prev === String(usedGroup)) return Promise.resolve();
+    return $.get(
+      TribalWars.buildURL('GET', 'overview_villages', {
+        mode: 'combined',
+        group: prev,
+      })
+    ).then(
+      () => console.log('FarmGod Extended: Gruppe zurückgesetzt auf', prev),
+      () => console.warn('FarmGod Extended: Gruppe konnte nicht zurückgesetzt werden')
+    );
   };
 
   const createPlanning = function (zones, optionMaxloot, data, optionLossesB) {

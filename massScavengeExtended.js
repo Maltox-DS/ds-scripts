@@ -408,7 +408,7 @@ var premiumBtnEnabled = false;
             '<button type="button" class="btn" id="msProfileDel">Löschen</button> ' + actions +
             (newUi ? ' &nbsp; ' : '<br>') + '<b>Dorfgruppe:</b> <span id="msGroupWrap">lädt…</span>' +
             ' &nbsp; <label title="Nur das Dorf berechnen, in dem du gerade bist"><input type="checkbox" id="msOnlyCur"' + (onlyCurrent() ? ' checked' : '') + '> nur aktuelles Dorf</label>' +
-            ' &nbsp; <label title="Nach Berechnen/Übersicht wieder die Dorfgruppe auswählen, die vorher im Spiel aktiv war (1 zusätzliche Seitenabfrage)"><input type="checkbox" id="msRestore"' + (restoreOn() ? ' checked' : '') + '> danach zur vorherigen Gruppe zurück</label>' +
+            ' &nbsp; <label title="Nach Berechnen/Übersicht wieder die Dorfgruppe auswählen, die vorher im Spiel aktiv war (1 zusätzliche Seitenabfrage)"><input type="checkbox" id="msRestore"' + (restoreOn() ? ' checked' : '') + '> Gruppe wiederherstellen</label>' +
             '</div>'
         );
 

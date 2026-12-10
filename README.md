@@ -52,7 +52,7 @@ Zum sofortigen Testen statt `@main` den Commit-Hash verwenden (z. B. `@abc1234`)
 - **Rückkehr „Mehrere Zeiten“** – vierte Zeit-Option: feste Zeiten eintragen (z. B. 08:00, 12:00, 16:00, 20:00, 00:00),
   berechnet wird immer bis zur nächsten. Liegt die nächste Zeit näher als die Mindest-Laufzeit (Standard 30 Min.),
   wird die übernächste genommen. Gilt für Off- und Deff-Dörfer, wird pro Profil gespeichert.
-- **Danach zur vorherigen Gruppe zurück** – optionaler Schalter (Standard: aus). Ist er an, wechselt das Spiel
+- **Gruppe wiederherstellen** – optionaler Schalter (Standard: aus). Ist er an, wechselt das Spiel
   nach dem Berechnen bzw. nach Übersicht/Statistik wieder auf die vorher ausgewählte Dorfgruppe
   (eine zusätzliche Seitenabfrage).
 - **Statistik** – Effizienz auf einen Blick: Beute pro Stunde (mit 24-h-Hochrechnung), Beute unterwegs,

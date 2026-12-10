@@ -33,6 +33,10 @@
             d.toDateString() === y.toDateString() ? 'gestern ' : p2(d.getDate()) + '.' + p2(d.getMonth() + 1) + '. ';
         return day + hm(ms);
     }
+    function whenLong(ms) {
+        var w = when(ms), i = w.lastIndexOf(' ');
+        return (i < 0 ? 'heute' : w.slice(0, i)) + ' um ' + (i < 0 ? w : w.slice(i + 1)) + ' Uhr';
+    }
     function left(ms) {
         var s = Math.max(0, Math.round(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
         return h ? h + ':' + p2(m) + ':' + p2(s % 60) : m + ':' + p2(s % 60);
@@ -114,14 +118,21 @@
         '#rzLeiste .rz-info{font-weight:normal;font-size:11px;color:#7a5a2a;white-space:nowrap;margin:0 6px}' +
         '#rzLeiste .rz-load.btn{padding:1px 6px;margin:0;font-size:11px;line-height:15px}' +
         '#rzLeiste .rz-tab{padding:0 4px 4px;overflow-x:auto}' +
-        '#rzLeiste table.vis{width:100%;font:normal 11px Verdana,Arial,sans-serif;color:#000}' +
-        '#rzLeiste table.vis th{text-align:center;white-space:nowrap}' +
+        /* Tabelle: Schrift, Farben und Kopfzeilen kommen vom Spiel (class="vis", row_a/row_b, Links) */
+        '#rzLeiste table.vis{width:100%;font-family:inherit;font-weight:normal;color:#000;border:1px solid #7d510f}' +
+        '#rzLeiste table.vis th{text-align:center;white-space:nowrap;font-weight:bold}' +
+        '#rzLeiste table.vis th.rz-cap{text-align:left;font-size:13px}' +
+        '#rzLeiste table.vis th small{display:block;font-weight:normal;font-size:10px}' +
         '#rzLeiste table.vis th:first-child,#rzLeiste table.vis td:first-child{text-align:left}' +
-        '#rzLeiste table.vis td{text-align:center;white-space:nowrap}' +
+        '#rzLeiste table.vis td{text-align:center;white-space:nowrap;padding:3px 6px}' +
+        '#rzLeiste table.vis td a{font-weight:bold}' +
+        '#rzLeiste table.vis td .rz-at{display:block;font-size:10px;color:#7a5a2a;font-weight:normal}' +
         '#rzLeiste table.vis td.free{color:#0a7a0a;font-weight:bold}' +
         '#rzLeiste table.vis td.unsure{color:#c06000;font-weight:bold}' +
-        '#rzLeiste table.vis td.soon{color:#0a7a0a;font-weight:bold}' +
-        '#rzLeiste table.vis tr.cur td{font-weight:bold}';
+        '#rzLeiste table.vis td.soon b{color:#0a7a0a}' +
+        '#rzLeiste table.vis td.lock{color:#a4884d}' +
+        '#rzLeiste table.vis tr.cur td{background:#fff9e8}' +
+        '#rzLeiste table.vis tr.cur td:first-child{box-shadow:inset 3px 0 0 #804000}';
 
     /* Platz im Kopf: direkt unter der Leiste mit Dorfname und Rohstoffen; sonst oben im Inhalt */
     function place(el) {
@@ -180,14 +191,18 @@
         }).join('');
         var table = '';
         if (ui.open) {
-            table = '<div class="rz-tab"><table class="vis"><tr><th>Dorf</th>' + [1, 2, 3, 4].map(function (k) { return '<th>Stufe ' + k + '</th>'; }).join('') + '</tr>' +
+            var NAMES = { 1: 'Faule Sammler', 2: 'Bescheidene Sammler', 3: 'Kluge Sammler', 4: 'Großartige Sammler' };
+            var link = function (vid) { return (game_data.link_base_pure || 'game.php?screen=').replace(/village=\d+/, 'village=' + vid) + 'place&mode=scavenge'; };
+            table = '<div class="rz-tab"><table class="vis">' +
+                '<tr><th class="rz-cap" colspan="5">' + icon('buildings/place.png', '', 16) + ' Raubzüge – Restzeit je Stufe</th></tr>' +
+                '<tr><th>Dorf</th>' + [1, 2, 3, 4].map(function (k) { return '<th>' + NAMES[k] + '<small>Stufe ' + k + '</small></th>'; }).join('') + '</tr>' +
                 list.map(function (r, i) {
-                    return '<tr class="' + (i & 1 ? 'row_b' : 'row_a') + (r.vid === cur ? ' cur' : '') + '"><td>' + esc(short(r.v.n)) + '</td>' + [1, 2, 3, 4].map(function (k) {
+                    return '<tr class="' + (i & 1 ? 'row_b' : 'row_a') + (r.vid === cur ? ' cur' : '') + '"><td><a href="' + esc(link(r.vid)) + '" title="Raubzug in diesem Dorf öffnen">' + esc(short(r.v.n)) + '</a></td>' + [1, 2, 3, 4].map(function (k) {
                         var x = r.v.st[k];
-                        if (!x) return '<td style="color:#a4884d">–</td>';
+                        if (!x) return '<td class="lock" title="gesperrt oder unbekannt">–</td>';
                         if (x.state === 'free') return '<td class="free">frei</td>';
-                        if (x.state === 'unsure') return '<td class="unsure" title="seit ' + when(x.since) + ' nicht geprüft">frei?</td>';
-                        return '<td class="' + (x.ret - p.now < 15 * 60000 ? 'soon' : '') + '" title="zurück ' + when(x.ret) + '">' + left(x.ret - p.now) + '</td>';
+                        if (x.state === 'unsure') return '<td class="unsure" title="seit ' + when(x.since) + ' nicht geprüft – evtl. woanders schon abgeschickt">frei?<span class="rz-at">ungeprüft</span></td>';
+                        return '<td class="' + (x.ret - p.now < 15 * 60000 ? 'soon' : '') + '"><b>' + left(x.ret - p.now) + '</b><span class="rz-at">' + whenLong(x.ret) + '</span></td>';
                     }).join('') + '</tr>';
                 }).join('') + '</table></div>';
         }

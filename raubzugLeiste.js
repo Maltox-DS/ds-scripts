@@ -163,18 +163,19 @@
         return el;
     }
 
-    /* je Dorf: kürzeste Rückkehr bzw. frei / frei? */
+    /* je Dorf: frei erst, wenn ALLE Stufen zurück sind (alle Truppen zu Hause) – sonst zählt die letzte Rückkehr */
     function villages(p) {
         return Object.keys(p.vil).map(function (vid) {
-            var v = p.vil[vid], next = Infinity, free = 0, unsure = 0;
+            var v = p.vil[vid], last = 0, run = 0, free = 0, unsure = 0;
             [1, 2, 3, 4].forEach(function (k) {
                 var x = v.st[k]; if (!x) return;
-                if (x.state === 'run') next = Math.min(next, x.ret);
+                if (x.state === 'run') { run++; last = Math.max(last, x.ret); }
                 else if (x.state === 'free') free++;
                 else unsure++;
             });
-            return { vid: vid, v: v, next: next, free: free, unsure: unsure, key: unsure ? 1 : free ? 0 : 2 };
-        }).sort(function (a, b) { return a.key - b.key || a.next - b.next || String(a.v.n).localeCompare(String(b.v.n)); });
+            var state = run ? 'run' : unsure ? 'unsure' : free ? 'free' : 'none';
+            return { vid: vid, v: v, last: last, state: state, free: free, unsure: unsure, key: { free: 0, unsure: 1, run: 2, none: 3 }[state] };
+        }).sort(function (a, b) { return a.key - b.key || a.last - b.last || String(a.v.n).localeCompare(String(b.v.n)); });
     }
 
     function render() {
@@ -187,9 +188,9 @@
         var p = plan(o), cur = String((game_data.village && game_data.village.id) || ''), list = villages(p);
         var boxes = list.map(function (r) {
             var cls = 'rz-v' + (r.vid === cur ? ' cur' : ''), txt, tip, dot;
-            if (r.unsure) { cls += ' unsure'; dot = 'o'; txt = 'frei?'; tip = r.unsure + ' Stufe(n) frei, aber ungeprüft – evtl. an einem anderen Gerät schon abgeschickt. ↻ prüft neu.'; }
-            else if (r.free) { cls += ' free'; dot = 'g'; txt = 'frei'; tip = r.free + ' Stufe(n) frei (geprüft ' + ago(p.lastChk) + ')'; }
-            else if (r.next < Infinity) { dot = 'b'; txt = left(r.next - p.now); tip = 'nächste Rückkehr ' + when(r.next); if (r.next - p.now < 15 * 60000) cls += ' soon'; }
+            if (r.state === 'unsure') { cls += ' unsure'; dot = 'o'; txt = 'frei?'; tip = 'Alle Stufen zurück, aber ungeprüft – evtl. an einem anderen Gerät schon abgeschickt. ↻ prüft neu.'; }
+            else if (r.state === 'free') { cls += ' free'; dot = 'g'; txt = 'frei'; tip = 'Alle Truppen zu Hause (geprüft ' + ago(p.lastChk) + ')'; }
+            else if (r.state === 'run') { dot = 'b'; txt = left(r.last - p.now); tip = 'alle zurück ' + whenLong(r.last); if (r.last - p.now < 15 * 60000) cls += ' soon'; }
             else { dot = 'b'; txt = '–'; tip = 'keine Daten'; }
             return '<span class="' + cls + '" title="' + esc(short(r.v.n) + ': ' + tip) + '"><span class="rz-dot ' + dot + '"></span><span class="rz-n">' + esc(short(r.v.n)) + '</span><span class="rz-t">' + txt + '</span></span>';
         }).join('');
@@ -198,12 +199,12 @@
             var NAMES = { 1: 'Faule Sammler', 2: 'Bescheidene Sammler', 3: 'Kluge Sammler', 4: 'Großartige Sammler' };
             var link = function (vid) { return (game_data.link_base_pure || 'game.php?screen=').replace(/village=\d+/, 'village=' + vid) + 'place&mode=scavenge'; };
             /* Aufbau wie die Tabellen im Spiel (z. B. Farm-Assistent): Punkt, Dorf, Zeit, dann je Stufe die Restzeit */
-            table = '<div class="rz-tab"><table class="vis"><tr><th></th><th>Dorf</th><th>Nächste Rückkehr</th>' +
+            table = '<div class="rz-tab"><table class="vis"><tr><th></th><th>Dorf</th><th>Letzte Rückkehr</th>' +
                 [1, 2, 3, 4].map(function (k) { return '<th class="c" title="' + NAMES[k] + '">Stufe ' + k + '</th>'; }).join('') + '</tr>' +
                 list.map(function (r, i) {
-                    var dot = r.unsure ? 'o' : r.free ? 'g' : 'b';
-                    var zeit = r.unsure ? '<span style="color:#c06000">frei? – ungeprüft</span>' : r.free ? '<span style="color:#0a7a0a">jetzt frei</span>' :
-                        r.next < Infinity ? whenLong(r.next) : '–';
+                    var dot = r.state === 'unsure' ? 'o' : r.state === 'free' ? 'g' : 'b';
+                    var zeit = r.state === 'unsure' ? '<span style="color:#c06000">frei? – ungeprüft</span>' : r.state === 'free' ? '<span style="color:#0a7a0a">alle zu Hause</span>' :
+                        r.state === 'run' ? whenLong(r.last) : '–';
                     return '<tr class="' + (i & 1 ? 'row_b' : 'row_a') + (r.vid === cur ? ' cur' : '') + '">' +
                         '<td class="rz-d"><span class="rz-dot ' + dot + '"></span></td>' +
                         '<td><a href="' + esc(link(r.vid)) + '" title="Raubzug in diesem Dorf öffnen"><b>' + esc(short(r.v.n)) + '</b></a></td>' +

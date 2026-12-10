@@ -34,8 +34,8 @@
         return day + hm(ms);
     }
     function whenLong(ms) {
-        var w = when(ms), i = w.lastIndexOf(' ');
-        return (i < 0 ? 'heute' : w.slice(0, i)) + ' um ' + (i < 0 ? w : w.slice(i + 1)) + ' Uhr';
+        var w = when(ms), i = w.lastIndexOf(' '), d = new Date(ms);
+        return (i < 0 ? 'heute' : w.slice(0, i)) + ' um ' + (i < 0 ? w : w.slice(i + 1)) + ':' + p2(d.getSeconds());
     }
     function left(ms) {
         var s = Math.max(0, Math.round(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
@@ -119,20 +119,17 @@
         '#rzLeiste .rz-load.btn{padding:1px 6px;margin:0;font-size:11px;line-height:15px}' +
         '#rzLeiste .rz-tab{padding:0 4px 4px;overflow-x:auto}' +
         /* Tabelle: Schrift, Farben und Kopfzeilen kommen vom Spiel (class="vis", row_a/row_b, Links) */
-        '#rzLeiste table.vis{width:100%;font-family:inherit;font-weight:normal;color:#000;border:1px solid #7d510f}' +
-        '#rzLeiste table.vis th{text-align:center;white-space:nowrap;font-weight:bold}' +
-        '#rzLeiste table.vis th.rz-cap{text-align:left;font-size:13px}' +
-        '#rzLeiste table.vis th small{display:block;font-weight:normal;font-size:10px}' +
-        '#rzLeiste table.vis th:first-child,#rzLeiste table.vis td:first-child{text-align:left}' +
-        '#rzLeiste table.vis td{text-align:center;white-space:nowrap;padding:3px 6px}' +
-        '#rzLeiste table.vis td a{font-weight:bold}' +
-        '#rzLeiste table.vis td .rz-at{display:block;font-size:10px;color:#7a5a2a;font-weight:normal}' +
+        '#rzLeiste table.vis{width:100%}' +
+        '#rzLeiste table.vis th{white-space:nowrap}' +
+        '#rzLeiste table.vis th.c,#rzLeiste table.vis td.c{text-align:center}' +
+        '#rzLeiste table.vis td{white-space:nowrap}' +
+        '#rzLeiste table.vis td.rz-d{width:14px;text-align:center}' +
         '#rzLeiste table.vis td.free{color:#0a7a0a;font-weight:bold}' +
         '#rzLeiste table.vis td.unsure{color:#c06000;font-weight:bold}' +
-        '#rzLeiste table.vis td.soon b{color:#0a7a0a}' +
-        '#rzLeiste table.vis td.lock{color:#a4884d}' +
-        '#rzLeiste table.vis tr.cur td{background:#fff9e8}' +
-        '#rzLeiste table.vis tr.cur td:first-child{box-shadow:inset 3px 0 0 #804000}';
+        '#rzLeiste table.vis td.soon{color:#0a7a0a}' +
+        '#rzLeiste table.vis td.lock{color:#a4884d;font-weight:normal}' +
+        '#rzLeiste table.vis td.t{font-weight:bold}' +
+        '#rzLeiste table.vis tr.cur td{background:#fff9e8}';
 
     /* Platz im Kopf: direkt unter der Leiste mit Dorfname und Rohstoffen; sonst oben im Inhalt */
     function place(el) {
@@ -193,16 +190,22 @@
         if (ui.open) {
             var NAMES = { 1: 'Faule Sammler', 2: 'Bescheidene Sammler', 3: 'Kluge Sammler', 4: 'Großartige Sammler' };
             var link = function (vid) { return (game_data.link_base_pure || 'game.php?screen=').replace(/village=\d+/, 'village=' + vid) + 'place&mode=scavenge'; };
-            table = '<div class="rz-tab"><table class="vis">' +
-                '<tr><th class="rz-cap" colspan="5">' + icon('buildings/place.png', '', 16) + ' Raubzüge – Restzeit je Stufe</th></tr>' +
-                '<tr><th>Dorf</th>' + [1, 2, 3, 4].map(function (k) { return '<th>' + NAMES[k] + '<small>Stufe ' + k + '</small></th>'; }).join('') + '</tr>' +
+            /* Aufbau wie die Tabellen im Spiel (z. B. Farm-Assistent): Punkt, Dorf, Zeit, dann je Stufe die Restzeit */
+            table = '<div class="rz-tab"><table class="vis"><tr><th></th><th>Dorf</th><th>Nächste Rückkehr</th>' +
+                [1, 2, 3, 4].map(function (k) { return '<th class="c" title="' + NAMES[k] + '">Stufe ' + k + '</th>'; }).join('') + '</tr>' +
                 list.map(function (r, i) {
-                    return '<tr class="' + (i & 1 ? 'row_b' : 'row_a') + (r.vid === cur ? ' cur' : '') + '"><td><a href="' + esc(link(r.vid)) + '" title="Raubzug in diesem Dorf öffnen">' + esc(short(r.v.n)) + '</a></td>' + [1, 2, 3, 4].map(function (k) {
+                    var dot = r.unsure ? 'o' : r.free ? 'g' : 'b';
+                    var zeit = r.unsure ? '<span style="color:#c06000">frei? – ungeprüft</span>' : r.free ? '<span style="color:#0a7a0a">jetzt frei</span>' :
+                        r.next < Infinity ? whenLong(r.next) : '–';
+                    return '<tr class="' + (i & 1 ? 'row_b' : 'row_a') + (r.vid === cur ? ' cur' : '') + '">' +
+                        '<td class="rz-d"><span class="rz-dot ' + dot + '"></span></td>' +
+                        '<td><a href="' + esc(link(r.vid)) + '" title="Raubzug in diesem Dorf öffnen"><b>' + esc(short(r.v.n)) + '</b></a></td>' +
+                        '<td>' + zeit + '</td>' + [1, 2, 3, 4].map(function (k) {
                         var x = r.v.st[k];
-                        if (!x) return '<td class="lock" title="gesperrt oder unbekannt">–</td>';
-                        if (x.state === 'free') return '<td class="free">frei</td>';
-                        if (x.state === 'unsure') return '<td class="unsure" title="seit ' + when(x.since) + ' nicht geprüft – evtl. woanders schon abgeschickt">frei?<span class="rz-at">ungeprüft</span></td>';
-                        return '<td class="' + (x.ret - p.now < 15 * 60000 ? 'soon' : '') + '"><b>' + left(x.ret - p.now) + '</b><span class="rz-at">' + whenLong(x.ret) + '</span></td>';
+                        if (!x) return '<td class="c lock" title="gesperrt">?</td>';
+                        if (x.state === 'free') return '<td class="c free">frei</td>';
+                        if (x.state === 'unsure') return '<td class="c unsure" title="seit ' + when(x.since) + ' nicht geprüft – evtl. woanders schon abgeschickt">frei?</td>';
+                        return '<td class="c t' + (x.ret - p.now < 15 * 60000 ? ' soon' : '') + '" title="zurück ' + whenLong(x.ret) + '">' + left(x.ret - p.now) + '</td>';
                     }).join('') + '</tr>';
                 }).join('') + '</table></div>';
         }

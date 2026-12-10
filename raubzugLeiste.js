@@ -87,38 +87,42 @@
         return { now: now, free: free, unsure: unsure, groups: groups, vil: vil, lastChk: lastChk };
     }
 
-    /* ---------- Aussehen: wie die Raubzug-Übersicht ---------- */
+    /* ---------- Aussehen: kompakt im Kopf – ein Kasten pro Dorf, aufklappbar zur Tabelle ---------- */
     var CSS =
-        '#rzLeiste{font:12px Verdana,Arial,sans-serif;color:#000;background:#f4e4bc;border:2px solid #804000;border-radius:4px;margin:4px 0 8px;box-shadow:0 2px 6px rgba(0,0,0,.25);overflow:hidden}' +
-        '#rzLeiste .rz-head{background:linear-gradient(#c1a264,#a4884d);border-bottom:1px solid #804000;padding:4px 8px;display:flex;align-items:center;gap:8px;font-weight:bold;font-size:13px}' +
-        '#rzLeiste .rz-head .rz-title{cursor:pointer;user-select:none}' +
-        '#rzLeiste .rz-head .rz-sp{flex:1}' +
-        '#rzLeiste .rz-head small{font-weight:normal;font-size:11px;color:#3e2610}' +
-        '#rzLeiste .rz-btn{font:bold 11px Verdana,Arial,sans-serif;cursor:pointer;color:#fff;background:linear-gradient(#947a62,#7b5c3d 45%,#6c4824);border:1px solid #3e2610;border-radius:3px;padding:2px 8px;white-space:nowrap}' +
-        '#rzLeiste .rz-btn:hover{background:linear-gradient(#a88d72,#8a6a48 45%,#7a5530)}' +
-        '#rzLeiste .rz-body{padding:6px 8px}' +
-        '#rzLeiste .rz-tiles{display:flex;gap:6px;flex-wrap:wrap}' +
-        '#rzLeiste .rz-tile{background:#fff5da;border:1px solid #c1a264;border-radius:3px;padding:4px 10px;min-width:96px}' +
-        '#rzLeiste .rz-tile small{display:block;color:#6b4a1a;font-size:10px;text-transform:uppercase;letter-spacing:.5px;white-space:nowrap}' +
-        '#rzLeiste .rz-tile b{font-size:15px}' +
-        '#rzLeiste .rz-tile .rz-sub{font-size:11px;color:#5a3c10;white-space:nowrap}' +
-        '#rzLeiste .rz-tile.ok{background:#2e7d32;border-color:#1b5e20;color:#fff}#rzLeiste .rz-tile.ok small,#rzLeiste .rz-tile.ok .rz-sub{color:#e8f5e9}' +
-        '#rzLeiste .rz-tile.warn{background:#ef8f00;border-color:#a35f00;color:#fff;cursor:pointer}#rzLeiste .rz-tile.warn small,#rzLeiste .rz-tile.warn .rz-sub{color:#fff3e0}' +
-        '#rzLeiste .rz-tile.next{border-color:#804000;box-shadow:inset 0 0 0 1px #804000}' +
-        '#rzLeiste .rz-note{margin-top:6px;background:#fff5da;border-left:3px solid #ef8f00;padding:3px 8px}' +
-        '#rzLeiste .rz-note a{cursor:pointer;font-weight:bold}' +
-        '#rzLeiste table{border-collapse:collapse;width:100%;margin-top:6px;font-size:12px}' +
-        '#rzLeiste th{background:#c1a264!important;background-image:none!important;color:#000!important;padding:3px 6px;border:1px solid #a4884d;text-align:center;white-space:nowrap}' +
+        '#rzLeiste{font:11px Verdana,Arial,sans-serif;color:#000;background:#f4e4bc;border:1px solid #804000;border-radius:3px;margin:3px 0;padding:3px 4px;box-shadow:0 1px 3px rgba(0,0,0,.2)}' +
+        '#rzLeiste .rz-row{display:flex;flex-wrap:wrap;align-items:center;gap:3px}' +
+        '#rzLeiste .rz-lbl{font-weight:bold;cursor:pointer;white-space:nowrap;padding:0 4px;user-select:none}' +
+        '#rzLeiste .rz-v{cursor:pointer;white-space:nowrap;background:#fff5da;border:1px solid #c1a264;border-radius:3px;padding:1px 5px;line-height:15px}' +
+        '#rzLeiste .rz-v b{font-weight:bold}' +
+        '#rzLeiste .rz-v .rz-n{color:#5a3c10;margin-right:4px}' +
+        '#rzLeiste .rz-v.cur{border-color:#804000;box-shadow:inset 0 0 0 1px #804000}' +
+        '#rzLeiste .rz-v.free{background:#2e7d32;border-color:#1b5e20;color:#fff}#rzLeiste .rz-v.free .rz-n{color:#e8f5e9}' +
+        '#rzLeiste .rz-v.unsure{background:#ef8f00;border-color:#a35f00;color:#fff}#rzLeiste .rz-v.unsure .rz-n{color:#fff3e0}' +
+        '#rzLeiste .rz-v.soon b{color:#1b5e20}' +
+        '#rzLeiste .rz-sp{flex:1}' +
+        '#rzLeiste .rz-btn{font:bold 11px Verdana,Arial,sans-serif;cursor:pointer;color:#fff;background:linear-gradient(#947a62,#7b5c3d 45%,#6c4824);border:1px solid #3e2610;border-radius:3px;padding:0 6px;line-height:16px;white-space:nowrap}' +
+        '#rzLeiste .rz-info{color:#7a5a2a;white-space:nowrap}' +
+        '#rzLeiste table{border-collapse:collapse;width:100%;margin-top:4px;font-size:11px}' +
+        '#rzLeiste th{background:#c1a264!important;background-image:none!important;color:#000!important;padding:2px 6px;border:1px solid #a4884d;text-align:center;white-space:nowrap}' +
         '#rzLeiste th:first-child{text-align:left}' +
-        '#rzLeiste td{padding:2px 6px;border:1px solid #dcc79a;text-align:center;white-space:nowrap}' +
+        '#rzLeiste td{padding:1px 6px;border:1px solid #dcc79a;text-align:center;white-space:nowrap}' +
         '#rzLeiste td:first-child{text-align:left;font-weight:bold}' +
         '#rzLeiste tr.v0 td{background:#fff5da}#rzLeiste tr.v1 td{background:#f0e2be}' +
         '#rzLeiste td.free{background:#c8e6c9!important;color:#1b5e20;font-weight:bold}' +
         '#rzLeiste td.unsure{background:#ffe0b2!important;color:#8a4b00;font-weight:bold}' +
         '#rzLeiste td.soon{color:#1b5e20;font-weight:bold}' +
-        '#rzLeiste .rz-st{display:inline-block;width:18px;height:18px;line-height:18px;text-align:center;border-radius:50%;background:#804000;color:#fff;font-weight:bold;font-size:11px}' +
-        '@media (max-width:760px){#rzLeiste .rz-tile{min-width:0;flex:1 1 40%}#rzLeiste .rz-tab{overflow-x:auto}}';
+        '#rzLeiste .rz-st{display:inline-block;width:16px;height:16px;line-height:16px;text-align:center;border-radius:50%;background:#804000;color:#fff;font-weight:bold;font-size:10px}' +
+        '#rzLeiste .rz-tab{overflow-x:auto}';
 
+    /* Platz im Kopf: direkt unter der Leiste mit Dorfname und Rohstoffen; sonst oben im Inhalt */
+    function place(el) {
+        var row = document.getElementById('menu_row2'), box = document.getElementById('header_info');
+        var after = box || (row && row.closest('table'));
+        if (after && after.parentNode) { after.parentNode.insertBefore(el, after.nextSibling); return; }
+        var anchor = document.getElementById('content_value') || document.getElementById('contentContainer');
+        if (anchor) anchor.insertBefore(el, anchor.firstChild);
+        else { el.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:12000'; document.body.appendChild(el); }
+    }
     function host() {
         var el = document.getElementById('rzLeiste');
         if (el) return el;
@@ -126,54 +130,49 @@
             var st = document.createElement('style'); st.id = 'rzLeisteCss'; st.textContent = CSS; document.head.appendChild(st);
         }
         el = document.createElement('div'); el.id = 'rzLeiste';
-        var anchor = document.getElementById('content_value') || document.getElementById('contentContainer');
-        if (anchor) anchor.insertBefore(el, anchor.firstChild);
-        else { el.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:12000'; document.body.appendChild(el); }
+        place(el);
         el.addEventListener('click', function (e) {
             var t = e.target;
             if (t.closest('.rz-load')) { e.preventDefault(); reload(); }
-            else if (t.closest('.rz-toggle, .rz-title')) { ui.open = !ui.open; saveUi(); render(); }
+            else if (t.closest('.rz-v, .rz-lbl')) { ui.open = !ui.open; saveUi(); render(); }
         });
         return el;
     }
 
+    /* je Dorf: kürzeste Rückkehr bzw. frei / frei? */
+    function villages(p) {
+        return Object.keys(p.vil).map(function (vid) {
+            var v = p.vil[vid], next = Infinity, free = 0, unsure = 0;
+            [1, 2, 3, 4].forEach(function (k) {
+                var x = v.st[k]; if (!x) return;
+                if (x.state === 'run') next = Math.min(next, x.ret);
+                else if (x.state === 'free') free++;
+                else unsure++;
+            });
+            return { vid: vid, v: v, next: next, free: free, unsure: unsure, key: unsure ? 1 : free ? 0 : 2 };
+        }).sort(function (a, b) { return a.key - b.key || a.next - b.next || String(a.v.n).localeCompare(String(b.v.n)); });
+    }
+
     function render() {
-        var el = host(), o = load(), head, body;
-        var btn = '<button type="button" class="rz-btn rz-load" title="Massen-Raubzug-Seiten einmal neu lesen">' + (loading ? 'lädt …' : '↻ prüfen') + '</button>';
+        var el = host(), o = load();
+        var btn = '<button type="button" class="rz-btn rz-load" title="Massen-Raubzug-Seiten einmal neu lesen (z. B. nach Abschicken an einem anderen Gerät)">' + (loading ? 'lädt …' : '↻') + '</button>';
         if (!o || !Object.keys(o.s).length) {
-            el.innerHTML = '<div class="rz-head"><span class="rz-title">⛏ Raubzüge</span><span class="rz-sp"></span><small>in diesem Browser noch unbekannt</small>' + btn + '</div>';
+            el.innerHTML = '<div class="rz-row"><span class="rz-lbl">⛏ Raubzug</span><span class="rz-info">in diesem Browser noch unbekannt</span><span class="rz-sp"></span>' + btn + '</div>';
             return;
         }
-        var p = plan(o), tiles = [];
-        /* Kachel 1: frei – grün nur, wenn gerade geprüft; sonst orange "frei?" */
-        if (p.unsure.length) {
-            tiles.push('<div class="rz-tile warn rz-load" title="Diese Stufen sind seit der letzten Prüfung frei geworden oder wurden länger nicht geprüft – evtl. schon an einem anderen Gerät belegt. Klicken zum Prüfen.">' +
-                '<small>Frei?</small><b>' + (p.unsure.length + p.free.length) + '</b> <span class="rz-sub">' + p.unsure.length + ' ungeprüft · ↻ prüfen</span></div>');
-        } else {
-            tiles.push('<div class="rz-tile' + (p.free.length ? ' ok' : '') + '"><small>Jetzt frei</small><b>' + p.free.length + '</b> <span class="rz-sub">' +
-                (p.free.length ? 'geprüft ' + ago(p.lastChk) : 'Stufen') + '</span></div>');
-        }
-        /* Kacheln: nächste Rückkehr-Zeitpunkte */
-        p.groups.slice(0, SHOW).forEach(function (g, i) {
-            tiles.push('<div class="rz-tile' + (i === 0 ? ' next' : '') + '"><small>' + (i === 0 ? 'Nächste Rückkehr' : 'Danach') + '</small>' +
-                '<b>' + when(g.t0) + (g.t1 - g.t0 >= 60000 ? '–' + hm(g.t1) : '') + '</b> <span class="rz-sub">in ' + left(g.t0 - p.now) + ' · ' + g.items.length + ' Stufe' + (g.items.length === 1 ? '' : 'n') + '</span></div>');
-        });
-        if (!p.groups.length) tiles.push('<div class="rz-tile"><small>Nächste Rückkehr</small><b>–</b> <span class="rz-sub">nichts unterwegs</span></div>');
-        if (p.groups.length > SHOW) {
-            var last = p.groups[p.groups.length - 1];
-            tiles.push('<div class="rz-tile"><small>Letzte Rückkehr</small><b>' + when(last.t1) + '</b> <span class="rz-sub">+' + (p.groups.length - SHOW) + ' weitere Zeitpunkte</span></div>');
-        }
-        var note = p.unsure.length ? '<div class="rz-note">⚠ ' + p.unsure.length + ' von ' + (p.unsure.length + p.free.length) +
-            ' freien Stufen ungeprüft (seit der letzten Prüfung frei geworden oder länger als 10 Min. nicht geprüft) – evtl. schon an einem anderen Gerät abgeschickt. <a class="rz-load">↻ jetzt prüfen</a></div>' : '';
+        var p = plan(o), cur = String((game_data.village && game_data.village.id) || '');
+        var boxes = villages(p).map(function (r) {
+            var cls = 'rz-v' + (r.vid === cur ? ' cur' : ''), txt, tip;
+            if (r.unsure) { cls += ' unsure'; txt = 'frei?'; tip = r.unsure + ' Stufe(n) frei, aber ungeprüft – evtl. an einem anderen Gerät schon abgeschickt. ↻ prüft neu.'; }
+            else if (r.free) { cls += ' free'; txt = 'frei'; tip = r.free + ' Stufe(n) frei (geprüft ' + ago(p.lastChk) + ')'; }
+            else if (r.next < Infinity) { txt = left(r.next - p.now); tip = 'nächste Rückkehr ' + when(r.next); if (r.next - p.now < 15 * 60000) cls += ' soon'; }
+            else { txt = '–'; tip = 'keine Daten'; }
+            return '<span class="' + cls + '" title="' + esc(tip) + '"><span class="rz-n">' + esc(short(r.v.n)) + '</span><b>' + txt + '</b></span>';
+        }).join('');
         var table = '';
         if (ui.open) {
-            var rows = Object.keys(p.vil).map(function (vid) {
-                var v = p.vil[vid], next = Infinity;
-                [1, 2, 3, 4].forEach(function (k) { var x = v.st[k]; if (x) next = Math.min(next, x.state === 'run' ? x.ret : 0); });
-                return { v: v, next: next };
-            }).sort(function (a, b) { return a.next - b.next || String(a.v.n).localeCompare(String(b.v.n)); });
             table = '<div class="rz-tab"><table><tr><th>Dorf</th>' + [1, 2, 3, 4].map(function (k) { return '<th><span class="rz-st">' + k + '</span></th>'; }).join('') + '</tr>' +
-                rows.map(function (r, i) {
+                villages(p).map(function (r, i) {
                     return '<tr class="v' + (i & 1) + '"><td>' + esc(short(r.v.n)) + '</td>' + [1, 2, 3, 4].map(function (k) {
                         var x = r.v.st[k];
                         if (!x) return '<td style="color:#a4884d">–</td>';
@@ -183,11 +182,8 @@
                     }).join('') + '</tr>';
                 }).join('') + '</table></div>';
         }
-        head = '<div class="rz-head"><span class="rz-title" title="Dörfer auf-/zuklappen">⛏ Raubzüge ' + (ui.open ? '▾' : '▸') + '</span><span class="rz-sp"></span>' +
-            '<small>geprüft ' + esc(ago(p.lastChk)) + (o.sent && o.sent > (o.at || 0) ? ' · gesendet ' + esc(when(o.sent)) : '') + '</small>' +
-            '<button type="button" class="rz-btn rz-toggle">' + (ui.open ? 'Dörfer ▴' : 'Dörfer ▾') + '</button>' + btn + '</div>';
-        body = '<div class="rz-body"><div class="rz-tiles">' + tiles.join('') + '</div>' + note + table + '</div>';
-        el.innerHTML = head + body;
+        el.innerHTML = '<div class="rz-row"><span class="rz-lbl" title="Tabelle auf-/zuklappen">⛏ ' + (ui.open ? '▾' : '▸') + '</span>' + boxes +
+            '<span class="rz-sp"></span><span class="rz-info" title="Zeitpunkt der letzten Prüfung">' + esc(ago(p.lastChk)) + '</span>' + btn + '</div>' + table;
     }
 
     /* ---------- Massen-Raubzug-Seiten lesen ---------- */

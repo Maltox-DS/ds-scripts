@@ -62,12 +62,11 @@ Zum sofortigen Testen statt `@main` den Commit-Hash verwenden (z. B. `@abc1234`)
 
 ## Raubzug-Leiste by Maltox
 
-Zeigt auf **jeder Spielseite** oben eine Raubzug-Kachelleiste im Stil der Raubzug-Übersicht:
+Zeigt auf **jeder Spielseite** im Kopf (unter Dorfname und Rohstoffen) einen kleinen Kasten pro Dorf:
 
-- **Jetzt frei** (grün) – oder **Frei?** (orange), wenn freie Stufen nicht frisch geprüft sind (siehe unten).
-- **Nächste Rückkehr / Danach** – die nächsten Zeitpunkte mit Restzeit (live) und Anzahl Stufen;
-  Zeiten innerhalb von 10 Minuten werden zusammengefasst.
-- **Dörfer ▾** klappt eine Tabelle auf: je Dorf und Stufe Restzeit, „frei“ oder „frei?“.
+- **Restzeit** bis zur kürzesten Rückkehr (live), **frei** (grün) oder **frei?** (orange, siehe unten).
+  Das aktuelle Dorf ist umrandet.
+- Ein Klick auf einen Kasten oder auf **⛏** klappt die Tabelle auf: je Dorf und Stufe Restzeit, „frei“ oder „frei?“.
 
 ### Tampermonkey
 

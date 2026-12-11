@@ -547,7 +547,9 @@ window.FarmGod.Main = (function (Library, Translation) {
           document.querySelector('.optionButton').focus();
         });
       } else {
-        location.href = game_data.link_base_pure + 'am_farm';
+        // [Maltox] Markierung fgx=1 anhängen: Mit dem Autostart-Userscript öffnet
+        // sich FarmGod nach dem Seitenwechsel automatisch (ein Klick statt zwei)
+        location.href = game_data.link_base_pure + 'am_farm&fgx=1';
       }
     } else {
       UI.ErrorMessage(t.missingFeatures);

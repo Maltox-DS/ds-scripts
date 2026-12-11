@@ -102,6 +102,7 @@
         '#rzLeiste .rz-row{display:flex;flex-wrap:wrap;align-items:center;gap:2px 0;padding:2px 4px}' +
         '#rzLeiste .rz-lbl{display:flex;align-items:center;gap:4px;cursor:pointer;white-space:nowrap;padding:1px 8px 1px 2px;margin-right:4px;border-right:1px solid #c1a264;user-select:none}' +
         '#rzLeiste .rz-lbl .rz-ar{font-size:9px;color:#8a6a3a}' +
+        '#rzLeiste a.rz-v,#rzLeiste a.rz-v:hover{text-decoration:none;color:inherit}' +
         '#rzLeiste .rz-v{display:inline-flex;align-items:center;gap:5px;cursor:pointer;white-space:nowrap;padding:2px 8px;border-right:1px solid #d8c08a;border-radius:3px}' +
         '#rzLeiste .rz-v:hover{background:rgba(255,255,255,.45)}' +
         '#rzLeiste .rz-v .rz-n{font-weight:normal;color:#3e2610}' +
@@ -158,11 +159,12 @@
         el.addEventListener('click', function (e) {
             var t = e.target;
             if (t.closest('.rz-load')) { e.preventDefault(); reload(); }
-            else if (t.closest('.rz-v, .rz-lbl')) { ui.open = !ui.open; saveUi(); render(); }
+            else if (t.closest('.rz-lbl')) { ui.open = !ui.open; saveUi(); render(); }
         });
         return el;
     }
 
+    function vLink(vid) { return (game_data.link_base_pure || 'game.php?screen=').replace(/village=\d+/, 'village=' + vid) + 'overview'; }
     /* je Dorf: frei erst, wenn ALLE Stufen zurück sind (alle Truppen zu Hause) – sonst zählt die letzte Rückkehr */
     function villages(p) {
         return Object.keys(p.vil).map(function (vid) {
@@ -192,12 +194,12 @@
             else if (r.state === 'free') { cls += ' free'; dot = 'g'; txt = 'frei'; tip = 'Alle Truppen zu Hause (geprüft ' + ago(p.lastChk) + ')'; }
             else if (r.state === 'run') { dot = 'b'; txt = left(r.last - p.now); tip = 'alle zurück ' + whenLong(r.last); if (r.last - p.now < 15 * 60000) cls += ' soon'; }
             else { dot = 'b'; txt = '–'; tip = 'keine Daten'; }
-            return '<span class="' + cls + '" title="' + esc(short(r.v.n) + ': ' + tip) + '"><span class="rz-dot ' + dot + '"></span><span class="rz-n">' + esc(short(r.v.n)) + '</span><span class="rz-t">' + txt + '</span></span>';
+            return '<a href="' + esc(vLink(r.vid)) + '" class="' + cls + '" title="' + esc(short(r.v.n) + ': ' + tip + ' – Klick: Dorfübersicht') + '"><span class="rz-dot ' + dot + '"></span><span class="rz-n">' + esc(short(r.v.n)) + '</span><span class="rz-t">' + txt + '</span></a>';
         }).join('');
         var table = '';
         if (ui.open) {
             var NAMES = { 1: 'Faule Sammler', 2: 'Bescheidene Sammler', 3: 'Kluge Sammler', 4: 'Großartige Sammler' };
-            var link = function (vid) { return (game_data.link_base_pure || 'game.php?screen=').replace(/village=\d+/, 'village=' + vid) + 'overview'; };
+            var link = vLink;
             /* Aufbau wie die Tabellen im Spiel (z. B. Farm-Assistent): Punkt, Dorf, Zeit, dann je Stufe die Restzeit */
             table = '<div class="rz-tab"><table class="vis"><tr><th></th><th>Dorf</th><th>Letzte Rückkehr</th>' +
                 [1, 2, 3, 4].map(function (k) { return '<th class="c" title="' + NAMES[k] + '">Stufe ' + k + '</th>'; }).join('') + '</tr>' +

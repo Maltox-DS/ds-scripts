@@ -472,17 +472,15 @@ var premiumBtnEnabled = false;
             });
             return sq;
         }
-        /* Stufen mit weniger als 10 Einheiten weglassen und neu verteilen (sonst blieben Truppen zu Hause) */
+        /* Reichen die Truppen nicht für alle Stufen (Zug unter 10 Einheiten), fällt die niedrigste Stufe weg und es wird
+           neu verteilt – die oberen Stufen (mehr Beute pro Einheit) bleiben also immer zuerst erhalten */
         var list = opts.slice(), sq = null;
         while (list.length) {
             sq = plan(list);
             if (!sq) return;
             var small = list.filter(function (k) { var n = 0; Object.keys(sq[k]).forEach(function (u) { n += sq[k][u]; }); return n < MIN_UNITS; });
             if (!small.length || list.length === 1) break;
-            var worst = small.sort(function (x, y) {
-                var nx = 0, ny = 0; Object.keys(sq[x]).forEach(function (u) { nx += sq[x][u]; }); Object.keys(sq[y]).forEach(function (u) { ny += sq[y][u]; });
-                return nx - ny;
-            })[0];
+            var worst = Math.min.apply(null, list);
             list = list.filter(function (k) { return k !== worst; });
         }
         if (!sq) return;

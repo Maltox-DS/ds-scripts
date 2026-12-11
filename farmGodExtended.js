@@ -341,7 +341,7 @@ window.FarmGod.Translation = (function () {
         warning:
           '<b>Waarschuwingen:</b><br>- Zorg dat A is ingesteld als je standaard microfarm en B als een grotere microfarm<br>- Zorg dat de farm filters correct zijn ingesteld voor je het script gebruikt',
         filterImage:
-          'https://higamy.github.io/TW/Scripts/Assets/farmGodFilters.png',
+          'https://maltox-ds.github.io/ds-scripts/farmGodFilters.png',
         group: 'Uit welke groep moet er gefarmd worden:',
         distance: 'Maximaal aantal velden dat farms mogen lopen:',
         time: 'Hoe veel tijd in minuten moet er tussen farms zitten:',
@@ -374,7 +374,7 @@ window.FarmGod.Translation = (function () {
         warning:
           '<b>Figyelem:</b><br>- Bizonyosodj meg rÃ³la, hogy az "A" sablon az alapÃ©rtelmezett Ã©s a "B" egy nagyobb mennyisÃ©gÅ± mikrÃ³-farm<br>- Bizonyosodj meg rÃ³la, hogy a farm-filterek megfelelÅ‘en vannak beÃ¡llÃ­tva mielÅ‘tt hasznÃ¡lod a sctiptet',
         filterImage:
-          'https://higamy.github.io/TW/Scripts/Assets/farmGodFilters_HU.png',
+          'https://maltox-ds.github.io/ds-scripts/farmGodFilters.png',
         group: 'EbbÅ‘l a csoportbÃ³l kÃ¼ldje:',
         distance: 'MaximÃ¡lis mezÅ‘ tÃ¡volsÃ¡g:',
         time: 'Mekkora idÅ‘intervallumban kÃ¼ldje a tÃ¡madÃ¡sokat percben:',
@@ -407,7 +407,7 @@ window.FarmGod.Translation = (function () {
         warning:
           '<b>Warning:</b><br>- Make sure A is set as your default microfarm and B as a larger microfarm<br>- Make sure the farm filters are set correctly before using the script',
         filterImage:
-          'https://higamy.github.io/TW/Scripts/Assets/farmGodFilters.png',
+          'https://maltox-ds.github.io/ds-scripts/farmGodFilters.png',
         group: 'Send farms from group:',
         distance: 'Maximum fields for farms:',
         time: 'How much time in minutes should there be between farms:',
@@ -553,10 +553,6 @@ window.FarmGod.Main = (function (Library, Translation) {
       UI.ErrorMessage(t.missingFeatures);
     }
 
-    /*
-    if (game_data.market != 'nl') {
-      $.post('https://swtools.be/ScriptStats/insert.php', { script: 'FarmGod', market: game_data.market, world: game_data.world, player: game_data.player.id });
-    }*/
   };
 
   // [Maltox] Am Handy: Kästen einklappbar (standardmäßig zu), Kurzinfo im Kopf

@@ -197,7 +197,7 @@
         var table = '';
         if (ui.open) {
             var NAMES = { 1: 'Faule Sammler', 2: 'Bescheidene Sammler', 3: 'Kluge Sammler', 4: 'Großartige Sammler' };
-            var link = function (vid) { return (game_data.link_base_pure || 'game.php?screen=').replace(/village=\d+/, 'village=' + vid) + 'place&mode=scavenge'; };
+            var link = function (vid) { return (game_data.link_base_pure || 'game.php?screen=').replace(/village=\d+/, 'village=' + vid) + 'overview'; };
             /* Aufbau wie die Tabellen im Spiel (z. B. Farm-Assistent): Punkt, Dorf, Zeit, dann je Stufe die Restzeit */
             table = '<div class="rz-tab"><table class="vis"><tr><th></th><th>Dorf</th><th>Letzte Rückkehr</th>' +
                 [1, 2, 3, 4].map(function (k) { return '<th class="c" title="' + NAMES[k] + '">Stufe ' + k + '</th>'; }).join('') + '</tr>' +
@@ -207,7 +207,7 @@
                         r.state === 'run' ? whenLong(r.last) : '–';
                     return '<tr class="' + (i & 1 ? 'row_b' : 'row_a') + (r.vid === cur ? ' cur' : '') + '">' +
                         '<td class="rz-d"><span class="rz-dot ' + dot + '"></span></td>' +
-                        '<td><a href="' + esc(link(r.vid)) + '" title="Raubzug in diesem Dorf öffnen"><b>' + esc(short(r.v.n)) + '</b></a></td>' +
+                        '<td><a href="' + esc(link(r.vid)) + '" title="Dorfübersicht öffnen"><b>' + esc(short(r.v.n)) + '</b></a></td>' +
                         '<td>' + zeit + '</td>' + [1, 2, 3, 4].map(function (k) {
                         var x = r.v.st[k];
                         if (!x) return '<td class="c lock" title="gesperrt">?</td>';

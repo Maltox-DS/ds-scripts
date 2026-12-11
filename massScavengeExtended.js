@@ -474,21 +474,30 @@ var premiumBtnEnabled = false;
         window.time = { off: off, def: def };
         window.keepHome = c.keep;
         engCur = c;
-        var base = 'game.php?screen=place&mode=scavenge_mass', all = [], pages = 1, p = 0, last = 0;
+        var base = 'game.php?screen=place&mode=scavenge_mass', all = [], pages = 1, p = 0, last = 0, page0 = '';
         if (game_data.player && game_data.player.sitter > 0) base = 'game.php?t=' + game_data.player.id + '&screen=place&mode=scavenge_mass';
         (function next() {
             if (p >= pages) return finish();
             setTimeout(function () {
                 last = Date.now();
                 $.get(base + '&page=' + p).done(function (html) {
-                    if (p === 0) { pages = Math.min(pageCount(html), 50); extractParams(html); }
+                    if (p === 0) { pages = Math.min(pageCount(html), 50); extractParams(html); page0 = html; }
                     all = all.concat(extractVillages(html));
                     p++; next();
                 }).fail(function () { UI.ErrorMessage('Raubzug-Seiten konnten nicht geladen werden.'); });
             }, Math.max(0, last + 210 - Date.now()));
         })();
-        function finish() {
-            if (!massParams[1] || massParams[1].duration_exponent == null) { UI.ErrorMessage('Raubzug-Werte (Dauer/Beute) wurden auf der Seite nicht gefunden.'); return; }
+        function finish(retried) {
+            if (!massParams[1] || massParams[1].duration_exponent == null) {
+                window.__msPage0 = page0;
+                /* nicht auf der Massen-Seite? einmal die normale Raubzug-Seite lesen (dort stehen die Stufen-Werte sicher) */
+                if (!retried) return setTimeout(function () {
+                    $.get(base.replace('mode=scavenge_mass', 'mode=scavenge')).done(function (h) { window.__msPage1 = h; extractParams(h); finish(true); })
+                        .fail(function () { finish(true); });
+                }, 250);
+                UI.ErrorMessage('Raubzug-Werte (Dauer/Beute) wurden auf der Seite nicht gefunden. Bitte Maltox Bescheid geben.');
+                return;
+            }
             window.tempData = massParams;
             var p1 = massParams[1] || {};
             window.duration_exponent = p1.duration_exponent; window.duration_initial_seconds = p1.duration_initial_seconds; window.duration_factor = p1.duration_factor;
@@ -1116,15 +1125,49 @@ var premiumBtnEnabled = false;
     }
     /* Stufen-Parameter (Beutefaktor, Dauer-Formel) direkt aus der Seite lesen – vor dem ersten Berechnen fehlen sie sonst */
     var massParams = {};
-    function extractParams(html) {
-        var re = /\{[^{}]*"duration_exponent"[^{}]*\}/g, m, i = 0;
-        while ((m = re.exec(html)) && i < 8) {
-            try {
-                var o = JSON.parse(m[0]), k = +(o.id || o.option_id || 0) || (++i);
-                if (o.id || o.option_id) i++;
-                if (k >= 1 && k <= 4) massParams[k] = o;
-            } catch (e) {}
+    /* Stufen-Parameter suchen: jedes Objekt, das "duration_exponent" enthält – egal wie tief verschachtelt
+       (das umgebende Objekt wird per Klammerzählung herausgeschnitten). Auch als escapter JSON-Text. */
+    function objAround(txt, at) {
+        var depth = 0, start = -1;
+        for (var i = at; i >= 0; i--) {
+            var ch = txt[i];
+            if (ch === '}') depth++;
+            else if (ch === '{') { if (depth === 0) { start = i; break; } depth--; }
         }
+        if (start < 0) return null;
+        var d = 0, inStr = false, bs = false;
+        for (var j = start; j < txt.length && j < start + 20000; j++) {
+            var c = txt[j];
+            if (inStr) { if (bs) bs = false; else if (c === '\\') bs = true; else if (c === '"') inStr = false; continue; }
+            if (c === '"') inStr = true;
+            else if (c === '{') d++;
+            else if (c === '}') { d--; if (d === 0) { try { return JSON.parse(txt.slice(start, j + 1)); } catch (e) { return null; } } }
+        }
+        return null;
+    }
+    function extractParams(html) {
+        var found = [], seen = {};
+        [String(html), String(html).replace(/\\"/g, '"').replace(/\\\\/g, '\\')].forEach(function (txt, pass) {
+            if (found.length >= 4) return;
+            var re = /"duration_exponent"/g, m;
+            while ((m = re.exec(txt)) && found.length < 8) {
+                var o = objAround(txt, m.index);
+                if (!o || o.duration_exponent == null) continue;
+                var key = (o.id || o.option_id || '') + '|' + o.loot_factor + '|' + o.duration_factor;
+                if (seen[key]) continue;
+                seen[key] = 1; found.push(o);
+            }
+        });
+        var n = 0;
+        found.forEach(function (o) {
+            var k = +(o.id || o.option_id || 0);
+            if (!(k >= 1 && k <= 4)) k = ++n; else n = Math.max(n, k);
+            if (k >= 1 && k <= 4 && !massParams[k]) massParams[k] = o;
+        });
+        /* nur ein gemeinsamer Satz gefunden? für alle Stufen nutzen, Beutefaktor je Stufe ergänzen */
+        if (massParams[1]) [2, 3, 4].forEach(function (k) {
+            if (!massParams[k]) massParams[k] = Object.assign({}, massParams[1], { loot_factor: LOOT_FACTOR[k], id: k });
+        });
     }
     function loadMassData(title, render) {
         box('Lade Raubzüge …', title);

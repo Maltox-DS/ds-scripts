@@ -356,7 +356,7 @@ var premiumBtnEnabled = false;
         var order = (Array.isArray(so) ? so : []).filter(function (u) { return units.indexOf(u) >= 0; });
         units.forEach(function (u) { if (order.indexOf(u) < 0) order.push(u); });
         var enabled = {}, keep = {}, cats = [];
-        units.forEach(function (u) { enabled[u] = te && te[u] != null ? truthy(te[u]) : true; keep[u] = parseInt(kh && kh[u], 10) || 0; });
+        units.forEach(function (u) { enabled[u] = te && te[u] != null ? truthy(te[u]) : u !== 'knight'; keep[u] = parseInt(kh && kh[u], 10) || 0; }); /* Paladin standardmäßig aus */
         for (var k = 1; k <= 4; k++) {
             var v = Array.isArray(ce) ? ce[k - 1] : ce && typeof ce === 'object' ? (ce[k] != null ? ce[k] : ce[k - 1]) : true;
             cats.push(v == null ? true : truthy(v));

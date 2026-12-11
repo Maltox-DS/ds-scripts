@@ -472,16 +472,43 @@ var premiumBtnEnabled = false;
             });
             return sq;
         }
-        /* Reichen die Truppen nicht für alle Stufen (Zug unter 10 Einheiten), fällt die niedrigste Stufe weg und es wird
-           neu verteilt – die oberen Stufen (mehr Beute pro Einheit) bleiben also immer zuerst erhalten */
-        var list = opts.slice(), sq = null;
-        while (list.length) {
-            sq = plan(list);
-            if (!sq) return;
-            var small = list.filter(function (k) { var n = 0; Object.keys(sq[k]).forEach(function (u) { n += sq[k][u]; }); return n < MIN_UNITS; });
-            if (!small.length || list.length === 1) break;
-            var worst = Math.min.apply(null, list);
-            list = list.filter(function (k) { return k !== worst; });
+        function units(sqk) { var n = 0; Object.keys(sqk).forEach(function (u) { n += sqk[u]; }); return n; }
+        var list, sq = null;
+        if (!c.prio) {
+            /* Ausgewogen = höchste Beute pro Stunde bei gleicher Laufzeit aller Stufen:
+               alle Stufen-Kombinationen durchrechnen (gleiche Dauer je Stufe, höchstens bis zur Rückkehrzeit, jeder Zug
+               mind. 10 Einheiten) und die mit der meisten Beute pro Stunde nehmen. Wenige Truppen -> wenige obere Stufen,
+               viele Truppen -> alle Stufen (die feste Grundzeit je Zug macht kleine Züge ineffizient). */
+            var best = null;
+            for (var mask = 1; mask < (1 << opts.length); mask++) {
+                var cand = opts.filter(function (k, i) { return mask & (1 << i); });
+                var cs = plan(cand);
+                if (!cs || cand.some(function (k) { return units(cs[k]) < MIN_UNITS; })) continue;
+                var loot = 0, dur = 0;
+                cand.forEach(function (k) {
+                    var p = optParams(k), capK = 0;
+                    Object.keys(cs[k]).forEach(function (u) { capK += cs[k][u] * CARRY[u] * cf; });
+                    var L = capK * p.lf;
+                    loot += L;
+                    dur = Math.max(dur, (Math.pow(L * L * 100, p.exp) + (p.init || 0)) * p.fac);
+                });
+                var rate = dur > 0 ? loot / dur : 0;
+                if (!best || rate > best.rate + 1e-9) best = { rate: rate, list: cand, sq: cs };
+            }
+            if (!best) return;
+            list = best.list; sq = best.sq;
+        } else {
+            /* Höhere zuerst = möglichst viel Beute bis zur Rückkehrzeit: obere Stufen bis zur Laufzeit füllen.
+               Reicht es nicht für alle (Zug unter 10 Einheiten), fällt die niedrigste Stufe weg. */
+            list = opts.slice();
+            while (list.length) {
+                sq = plan(list);
+                if (!sq) return;
+                var small = list.filter(function (k) { return units(sq[k]) < MIN_UNITS; });
+                if (!small.length || list.length === 1) break;
+                var worst = Math.min.apply(null, list);
+                list = list.filter(function (k) { return k !== worst; });
+            }
         }
         if (!sq) return;
         list.forEach(function (k) {

@@ -724,10 +724,7 @@ var premiumBtnEnabled = false;
     var LOOT_FACTOR = [0, 0.10, 0.25, 0.50, 0.75];
 
     function fmt(n) { return Math.round(n).toLocaleString('de-DE'); }
-    function nowMs() {
-        try { if (window.Timing && Timing.getCurrentServerTime) return Timing.getCurrentServerTime(); } catch (e) {}
-        return Date.now();
-    }
+    function nowMs() { var d = Date.now(); try { if (window.Timing && Timing.getCurrentServerTime) { var t = +Timing.getCurrentServerTime(); if (t > 1e9 && t < 1e11) t *= 1000; if (Math.abs(t - d) < 864e5) return t; } } catch (e) {} return d; } /* Serverzeit, nur wenn plausibel (ms, ±1 Tag) */
     function fmtTime(ms) {
         var d = new Date(ms), today = new Date(nowMs());
         var t = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);

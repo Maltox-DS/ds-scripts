@@ -99,7 +99,7 @@ var premiumBtnEnabled = false;
     }
     /* Gruppe, die im Spiel vor dem Skript ausgewählt war – danach wird dorthin zurückgewechselt */
     if (window.__msOrigGroup == null && typeof game_data !== 'undefined' && game_data.group_id != null) window.__msOrigGroup = String(game_data.group_id);
-    function restoreOn() { return lsGet('msRestoreGroup') === '1'; }
+    function restoreOn() { return true; } /* immer: danach wieder die vorher im Spiel gewählte Gruppe */
     function restoreGroup() {
         if (!restoreOn()) return;
         var orig = window.__msOrigGroup != null ? window.__msOrigGroup : lsGet('msDefaultGroup');
@@ -645,8 +645,7 @@ var premiumBtnEnabled = false;
             '<button type="button" class="btn" id="msProfileRen">Umbenennen</button> ' +
             '<button type="button" class="btn" id="msProfileDel">Löschen</button></span> ' + (actions ? '<span class="ms-pg">' + actions + '</span>' : '') +
             (newUi ? ' ' : '<br>') + '<span class="ms-pg"><b>Dorfgruppe:</b> <span id="msGroupWrap">lädt…</span></span>' +
-            ' <span class="ms-pg ms-opts"><label title="Nur das Dorf berechnen, in dem du gerade bist"><input type="checkbox" id="msOnlyCur"' + (onlyCurrent() ? ' checked' : '') + '> nur aktuelles Dorf</label>' +
-            '<label title="Nach Berechnen/Übersicht wieder die Dorfgruppe auswählen, die vorher im Spiel aktiv war (1 zusätzliche Seitenabfrage)"><input type="checkbox" id="msRestore"' + (restoreOn() ? ' checked' : '') + '> Gruppe wiederherstellen</label></span>' +
+            ' <span class="ms-pg ms-opts"><label title="Nur das Dorf berechnen, in dem du gerade bist"><input type="checkbox" id="msOnlyCur"' + (onlyCurrent() ? ' checked' : '') + '> nur aktuelles Dorf</label></span>' +
             '</div>'
         );
 
@@ -654,7 +653,6 @@ var premiumBtnEnabled = false;
         $('#msOverview').off('click').on('click', showOverview);
         $('#msStats').off('click').on('click', showStats);
         $('#msCalc').off('click').on('click', function () { if (typeof window.readyToSend === 'function') window.readyToSend(); });
-        $('#msRestore').on('change', function () { lsSet('msRestoreGroup', this.checked ? '1' : '0'); });
         $('#msOnlyCur').on('change', function () { lsSet('msOnlyCurrent', this.checked ? '1' : '0'); });
         $('#msProfileSel').on('change', function () { switchProfile($(this).val()); });
         $('#msProfileNew').on('click', function () {

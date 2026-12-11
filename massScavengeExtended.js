@@ -438,32 +438,56 @@ var premiumBtnEnabled = false;
         if (!(T > 0)) return;
         var opts = [4, 3, 2, 1].filter(function (k) { var o = data.options[k]; return c.cats[k - 1] && o && !o.is_locked && !o.scavenging_squad; });
         if (!opts.length) return;
-        var capMax = {}, cap = {}, total = 0;
+        var capMax = {};
         opts.forEach(function (k) {
             var p = optParams(k), base = T / p.fac - (p.init || 0);
             capMax[k] = base > 0 && p.lf ? Math.sqrt(Math.pow(base, 1 / p.exp) / 100) / p.lf : 0;
         });
-        if (c.prio) {
-            var rest = C;
-            opts.forEach(function (k) { cap[k] = Math.min(capMax[k], rest); rest -= cap[k]; });
-        } else {
-            var wsum = 0;
-            opts.forEach(function (k) { wsum += 1 / optParams(k).lf; });
-            opts.forEach(function (k) { cap[k] = Math.min(C * (1 / optParams(k).lf) / wsum, capMax[k]); });
+        /* Verteilung für eine Auswahl an Stufen; Einheiten werden ganzzahlig verteilt (größter Rest), nichts geht verloren */
+        function plan(list) {
+            var cap = {}, total = 0;
+            if (c.prio) {
+                var rest = C;
+                list.forEach(function (k) { cap[k] = Math.min(capMax[k], rest); rest -= cap[k]; });
+            } else {
+                var wsum = 0;
+                list.forEach(function (k) { wsum += 1 / optParams(k).lf; });
+                list.forEach(function (k) { cap[k] = Math.min(C * (1 / optParams(k).lf) / wsum, capMax[k]); });
+            }
+            list.forEach(function (k) { total += cap[k]; });
+            if (total <= 0) return null;
+            /* benötigte Truppen in der eingestellten Reihenfolge */
+            var used = {}, rem = total;
+            c.order.forEach(function (u) {
+                if (rem <= 0 || !allowed[u]) return;
+                var per = CARRY[u] * cf, take = Math.min(allowed[u], Math.ceil(rem / per));
+                used[u] = take; rem -= take * per;
+            });
+            var sq = {};
+            list.forEach(function (k) { sq[k] = {}; });
+            Object.keys(used).forEach(function (u) {
+                var parts = list.map(function (k) { var x = used[u] * cap[k] / total; return { k: k, n: Math.floor(x), f: x - Math.floor(x) }; });
+                var left = used[u] - parts.reduce(function (s2, q) { return s2 + q.n; }, 0);
+                parts.sort(function (x, y) { return y.f - x.f; }).forEach(function (q) { if (left > 0) { q.n++; left--; } if (q.n > 0) sq[q.k][u] = q.n; });
+            });
+            return sq;
         }
-        opts.forEach(function (k) { total += cap[k]; });
-        if (total <= 0) return;
-        /* benötigte Truppen in der eingestellten Reihenfolge, dann anteilig auf die Stufen */
-        var used = {}, rem = total;
-        c.order.forEach(function (u) {
-            if (rem <= 0 || !allowed[u]) return;
-            var per = CARRY[u] * cf, take = Math.min(allowed[u], Math.ceil(rem / per));
-            used[u] = take; rem -= take * per;
-        });
-        opts.forEach(function (k) {
-            var uc = {}, any = false;
-            Object.keys(used).forEach(function (u) { var n = Math.floor(used[u] * cap[k] / total); if (n > 0) { uc[u] = n; any = true; } });
-            if (any) squad_requests.push({ village_id: data.village_id, candidate_squad: { unit_counts: uc, carry_max: 9999999999 }, option_id: k, use_premium: false });
+        /* Stufen mit weniger als 10 Einheiten weglassen und neu verteilen (sonst blieben Truppen zu Hause) */
+        var list = opts.slice(), sq = null;
+        while (list.length) {
+            sq = plan(list);
+            if (!sq) return;
+            var small = list.filter(function (k) { var n = 0; Object.keys(sq[k]).forEach(function (u) { n += sq[k][u]; }); return n < MIN_UNITS; });
+            if (!small.length || list.length === 1) break;
+            var worst = small.sort(function (x, y) {
+                var nx = 0, ny = 0; Object.keys(sq[x]).forEach(function (u) { nx += sq[x][u]; }); Object.keys(sq[y]).forEach(function (u) { ny += sq[y][u]; });
+                return nx - ny;
+            })[0];
+            list = list.filter(function (k) { return k !== worst; });
+        }
+        if (!sq) return;
+        list.forEach(function (k) {
+            if (Object.keys(sq[k]).length) squad_requests.push({ village_id: data.village_id, candidate_squad: { unit_counts: sq[k], carry_max: 9999999999 }, option_id: k, use_premium: false });
         });
     }
     function engReady() {

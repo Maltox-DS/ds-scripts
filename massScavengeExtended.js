@@ -1,12 +1,12 @@
 /* Mass Scavenge Extended by Maltox
-   Erweiterung für "Mass scavenging" von Shinko to Kuma (Max, Profile, Dorfgruppe, Vorschau, Alle Profile, neues Fenster)
+   Massen-Raubzug mit eigener Berechnung – ursprünglich als Erweiterung für "Mass scavenging" von Shinko to Kuma entstanden,
+   seit 12/2026 unabhängig davon (lädt kein fremdes Skript mehr)
    Laden per Schnellleiste:  javascript:$.getScript('https://cdn.jsdelivr.net/gh/Maltox-DS/ds-scripts@main/massScavengeExtended.js');void 0;
    Nur Übersicht:            javascript:window.msMode='overview';$.getScript('https://cdn.jsdelivr.net/gh/Maltox-DS/ds-scripts@main/massScavengeExtended.js');void 0;
    Nur Statistik:            javascript:window.msMode='stats';$.getScript('https://cdn.jsdelivr.net/gh/Maltox-DS/ds-scripts@main/massScavengeExtended.js');void 0; */
 var premiumBtnEnabled = false;
 
 (function () {
-    var SCRIPT_URL = 'https://shinko-to-kuma.com/scripts/massScavenge.js';
     var MAX_KEY = 'maxSend';
     var PROFILE_KEY = 'msProfiles';
     /* Alle Einstellungen des Originals + Max, die pro Profil gespeichert werden */
@@ -336,10 +336,189 @@ var premiumBtnEnabled = false;
         return true;
     }
 
-    function startOriginal() {
-        $.getScript(SCRIPT_URL, function () {
-            if (installHooks()) addUi();
+    /* ================= Eigene Berechnung – unabhängig von Shinkos Skript =================
+       Stellt dieselbe Schnittstelle bereit, die das Original hatte (unsichtbares Einstellungs-Formular,
+       readyToSend(), calculateHaulCategories(), squads), damit Oberfläche, Vorschau und Erweiterungen
+       unverändert weiterlaufen. Gerechnet wird mit eigenem Code; geladen werden nur die Massen-Raubzug-Seiten. */
+    var SCAV_UNITS = ['spear', 'sword', 'axe', 'archer', 'light', 'marcher', 'heavy', 'knight'];
+    var ENG_KEYS = ['troopTypeEnabled', 'keepHome', 'categoryEnabled', 'prioritiseHighCat', 'timeElement', 'sendOrder', 'runTimes'];
+    var engCur = null;
+    function jget(k, d) { var v = lsGet(k); if (v == null) return d; try { v = JSON.parse(v); } catch (e) {} return v == null ? d : v; }
+    function truthy(v) { return v === true || v === 'true' || v === 1 || v === '1'; }
+    function engUnits() {
+        var u = (game_data.units || SCAV_UNITS).filter(function (x) { return SCAV_UNITS.indexOf(x) >= 0; });
+        return u.length ? u : ['spear', 'sword', 'axe', 'light', 'heavy'];
+    }
+    /* Einstellungen lesen – auch im alten Format des Originals (Objekt oder Liste, Zahl oder Text) */
+    function engLoad() {
+        var units = engUnits(), te = jget('troopTypeEnabled', {}), kh = jget('keepHome', {}), ce = jget('categoryEnabled', null);
+        var so = jget('sendOrder', []), rt = jget('runTimes', {}), tm = String(jget('timeElement', 'Hours'));
+        var order = (Array.isArray(so) ? so : []).filter(function (u) { return units.indexOf(u) >= 0; });
+        units.forEach(function (u) { if (order.indexOf(u) < 0) order.push(u); });
+        var enabled = {}, keep = {}, cats = [];
+        units.forEach(function (u) { enabled[u] = te && te[u] != null ? truthy(te[u]) : true; keep[u] = parseInt(kh && kh[u], 10) || 0; });
+        for (var k = 1; k <= 4; k++) {
+            var v = Array.isArray(ce) ? ce[k - 1] : ce && typeof ce === 'object' ? (ce[k] != null ? ce[k] : ce[k - 1]) : true;
+            cats.push(v == null ? true : truthy(v));
+        }
+        /* Laufzeit in Stunden: Schlüssel "off"/"def" (eigenes Format) oder ähnlich benannte Schlüssel des Originals */
+        var num = function (re) {
+            if (!rt || typeof rt !== 'object') return null;
+            var keys = Object.keys(rt).filter(function (k) { return re.test(k) && !/(Day|Time)$/.test(k); }), r = null;
+            keys.sort(function (a, b) { return a.length - b.length; }).forEach(function (k) { var n = parseFloat(String(rt[k]).replace(',', '.')); if (r == null && !isNaN(n)) r = n; });
+            return r;
+        };
+        var d1 = new Date(nowMs() + 3600000), dd = ymd(d1), tt = hm(d1);
+        return {
+            order: order, enabled: enabled, keep: keep, cats: cats, prio: truthy(jget('prioritiseHighCat', false)),
+            time: /date/i.test(tm) ? 'Date' : 'Hours',
+            offH: num(/off/i) != null ? num(/off/i) : 4, defH: num(/def/i) != null ? num(/def/i) : 4,
+            offDay: (rt && rt.offDay) || dd, offTime: (rt && rt.offTime) || tt, defDay: (rt && rt.defDay) || dd, defTime: (rt && rt.defTime) || tt
+        };
+    }
+    function engSave(c) {
+        var te = {}, kh = {};
+        c.order.forEach(function (u) { te[u] = !!c.enabled[u]; kh[u] = c.keep[u] || 0; });
+        lsSet('troopTypeEnabled', JSON.stringify(te));
+        lsSet('keepHome', JSON.stringify(kh));
+        lsSet('categoryEnabled', JSON.stringify(c.cats));
+        lsSet('prioritiseHighCat', JSON.stringify(!!c.prio));
+        lsSet('timeElement', JSON.stringify(c.time));
+        lsSet('sendOrder', JSON.stringify(c.order));
+        lsSet('runTimes', JSON.stringify({ off: c.offH, def: c.defH, offDay: c.offDay, offTime: c.offTime, defDay: c.defDay, defTime: c.defTime }));
+    }
+    /* Unsichtbares Formular mit denselben Feldern wie im Original – die Oberfläche schreibt hier hinein */
+    function engShadow(c) {
+        $('#massScavengeSophie, #msSophieKeep').remove();
+        var cols = c.order.map(function (u) {
+            return '<td><table><tr><td>' + unitIcon(u) + '</td></tr>' +
+                '<tr><td><input type="checkbox" id="' + u + '" name="' + u + '"' + (c.enabled[u] ? ' checked' : '') + '></td></tr>' +
+                '<tr><td>Backup</td></tr><tr><td><input type="text" id="' + u + 'Backup" name="' + u + '" size="5" value="' + (c.keep[u] || 0) + '"></td></tr></table></td>';
+        }).join('');
+        $('body').append('<div id="massScavengeSophie" style="display:none"><table><tr id="imgRow">' + cols + '</tr></table>' +
+            [1, 2, 3, 4].map(function (k) { return '<input type="checkbox" id="category' + k + '"' + (c.cats[k - 1] ? ' checked' : '') + '>'; }).join('') +
+            '<input type="radio" name="msEngTime" id="timeSelectorDate"' + (c.time === 'Date' ? ' checked' : '') + '><input type="radio" name="msEngTime" id="timeSelectorHours"' + (c.time === 'Date' ? '' : ' checked') + '>' +
+            '<input class="runTime_off" value="' + c.offH + '"><input class="runTime_def" value="' + c.defH + '">' +
+            '<input type="date" id="offDay" value="' + c.offDay + '"><input type="time" id="offTime" value="' + c.offTime + '">' +
+            '<input type="date" id="defDay" value="' + c.defDay + '"><input type="time" id="defTime" value="' + c.defTime + '">' +
+            '<input type="radio" name="msEngPrio" id="settingPriorityBalanced"' + (c.prio ? '' : ' checked') + '><input type="radio" name="msEngPrio" id="settingPriorityPriority"' + (c.prio ? ' checked' : '') + '></div>');
+    }
+    function engRead() {
+        var c = engLoad(), order = [];
+        $('#imgRow :checkbox').each(function () { order.push(this.name); c.enabled[this.name] = this.checked; c.keep[this.name] = parseInt($('#' + this.name + 'Backup').val(), 10) || 0; });
+        if (order.length) c.order = order;
+        for (var k = 1; k <= 4; k++) if ($('#category' + k).length) c.cats[k - 1] = $('#category' + k).is(':checked');
+        c.time = $('#timeSelectorDate').is(':checked') ? 'Date' : 'Hours';
+        c.offH = parseFloat(String($('.runTime_off').val()).replace(',', '.')) || 0;
+        c.defH = parseFloat(String($('.runTime_def').val()).replace(',', '.')) || 0;
+        ['offDay', 'offTime', 'defDay', 'defTime'].forEach(function (id) { var v = $('#' + id).val(); if (v) c[id] = v; });
+        c.prio = $('#settingPriorityPriority').is(':checked');
+        return c;
+    }
+    function engHours(c, which) {
+        if (c.time !== 'Date') return which === 'off' ? c.offH : c.defH;
+        var d = new Date((which === 'off' ? c.offDay : c.defDay) + 'T' + (which === 'off' ? c.offTime : c.defTime));
+        return (d.getTime() - nowMs()) / 3600000;
+    }
+    /* Ein Dorf: Truppen auf die freien Stufen verteilen
+       Ausgewogen: alle Stufen gleich lange (Beute je Stufe gleich) · Höhere zuerst: obere Stufen bis zur Laufzeit füllen */
+    function engCalc(data) {
+        var c = engCur;
+        if (!c || !data || data.has_rally_point === false || !data.options) return;
+        var home = data.unit_counts_home || {}, cf = data.unit_carry_factor || 1, allowed = {}, C = 0;
+        c.order.forEach(function (u) {
+            if (!c.enabled[u]) return;
+            var n = (parseInt(home[u], 10) || 0) - (c.keep[u] || 0);
+            if (n > 0 && CARRY[u]) { allowed[u] = n; C += n * CARRY[u] * cf; }
         });
+        if (C <= 0) return;
+        var offPop = (home.axe || 0) + (home.light || 0) * 4 + (home.marcher || 0) * 5;
+        var defPop = (home.spear || 0) + (home.sword || 0) + (home.archer || 0) + (home.heavy || 0) * 6;
+        var T = (offPop > defPop ? time.off : time.def) * 3600;
+        if (!(T > 0)) return;
+        var opts = [4, 3, 2, 1].filter(function (k) { var o = data.options[k]; return c.cats[k - 1] && o && !o.is_locked && !o.scavenging_squad; });
+        if (!opts.length) return;
+        var capMax = {}, cap = {}, total = 0;
+        opts.forEach(function (k) {
+            var p = optParams(k), base = T / p.fac - (p.init || 0);
+            capMax[k] = base > 0 && p.lf ? Math.sqrt(Math.pow(base, 1 / p.exp) / 100) / p.lf : 0;
+        });
+        if (c.prio) {
+            var rest = C;
+            opts.forEach(function (k) { cap[k] = Math.min(capMax[k], rest); rest -= cap[k]; });
+        } else {
+            var wsum = 0;
+            opts.forEach(function (k) { wsum += 1 / optParams(k).lf; });
+            opts.forEach(function (k) { cap[k] = Math.min(C * (1 / optParams(k).lf) / wsum, capMax[k]); });
+        }
+        opts.forEach(function (k) { total += cap[k]; });
+        if (total <= 0) return;
+        /* benötigte Truppen in der eingestellten Reihenfolge, dann anteilig auf die Stufen */
+        var used = {}, rem = total;
+        c.order.forEach(function (u) {
+            if (rem <= 0 || !allowed[u]) return;
+            var per = CARRY[u] * cf, take = Math.min(allowed[u], Math.ceil(rem / per));
+            used[u] = take; rem -= take * per;
+        });
+        opts.forEach(function (k) {
+            var uc = {}, any = false;
+            Object.keys(used).forEach(function (u) { var n = Math.floor(used[u] * cap[k] / total); if (n > 0) { uc[u] = n; any = true; } });
+            if (any) squad_requests.push({ village_id: data.village_id, candidate_squad: { unit_counts: uc, carry_max: 9999999999 }, option_id: k, use_premium: false });
+        });
+    }
+    function engReady() {
+        var c = engRead();
+        engSave(c);
+        var off = engHours(c, 'off'), def = engHours(c, 'def');
+        if (!(off > 0) || !(def > 0)) { UI.ErrorMessage('Rückkehrzeit liegt in der Vergangenheit oder ist leer.'); return; }
+        window.time = { off: off, def: def };
+        window.keepHome = c.keep;
+        engCur = c;
+        var base = 'game.php?screen=place&mode=scavenge_mass', all = [], pages = 1, p = 0, last = 0;
+        if (game_data.player && game_data.player.sitter > 0) base = 'game.php?t=' + game_data.player.id + '&screen=place&mode=scavenge_mass';
+        (function next() {
+            if (p >= pages) return finish();
+            setTimeout(function () {
+                last = Date.now();
+                $.get(base + '&page=' + p).done(function (html) {
+                    if (p === 0) { pages = Math.min(pageCount(html), 50); extractParams(html); }
+                    all = all.concat(extractVillages(html));
+                    p++; next();
+                }).fail(function () { UI.ErrorMessage('Raubzug-Seiten konnten nicht geladen werden.'); });
+            }, Math.max(0, last + 210 - Date.now()));
+        })();
+        function finish() {
+            if (!massParams[1] || massParams[1].duration_exponent == null) { UI.ErrorMessage('Raubzug-Werte (Dauer/Beute) wurden auf der Seite nicht gefunden.'); return; }
+            window.tempData = massParams;
+            var p1 = massParams[1] || {};
+            window.duration_exponent = p1.duration_exponent; window.duration_initial_seconds = p1.duration_initial_seconds; window.duration_factor = p1.duration_factor;
+            window.scavengeInfo = all;
+            window.squad_requests = []; window.squads = {};
+            all.forEach(function (v) { window.calculateHaulCategories(v); }); /* über die Erweiterungs-Hooks (Max, Reserve unterwegs, laufende Raubzüge …) */
+            var vils = [], g = {};
+            squad_requests.forEach(function (r) {
+                var i = vils.indexOf(r.village_id);
+                if (i < 0) { vils.push(r.village_id); i = vils.length - 1; }
+                var gi = Math.floor(i / 50);
+                (g[gi] || (g[gi] = [])).push(r);
+            });
+            window.squads = g;
+            $('#massScavengeFinal').remove();
+            $('body').append('<div id="massScavengeFinal" style="display:none"></div>');
+        }
+    }
+    function installEngine() {
+        window.squad_requests = []; window.squad_requests_premium = []; window.squads = {}; window.squads_premium = {};
+        if (typeof window.time === 'undefined') window.time = { off: 0, def: 0 };
+        window.calculateHaulCategories = engCalc;
+        window.readyToSend = engReady;
+        window.resetSettings = function () { ENG_KEYS.forEach(function (k) { lsDel(k); }); $('#msNewUI').remove(); startOriginal(); };
+        engShadow(engLoad());
+    }
+
+    function startOriginal() {
+        installEngine();
+        if (installHooks()) addUi();
     }
 
     /* ---------- Oberfläche ---------- */
@@ -862,7 +1041,7 @@ var premiumBtnEnabled = false;
             if (st.i >= st.todo.length) return finishAll();
             stepBox();
         }
-        $.getScript(SCRIPT_URL, function () {
+        (function (fn) { installEngine(); fn(); })(function () {
             if (!installHooks()) return done({ failed: true });
             try { readyToSend(); } catch (e) { return done({ failed: true }); }
             waitFinal(function (ok) {
@@ -1357,7 +1536,7 @@ var premiumBtnEnabled = false;
             '<button type="button" class="btn" id="msRunAll" title="Alle Profile nacheinander berechnen, gemeinsame Vorschau">Alle Profile berechnen</button>' +
             '<button type="button" class="btn" id="msOverview" title="Laufende Raubzüge und Restzeiten aller Dörfer anzeigen">Übersicht</button>' +
             '<button type="button" class="btn" id="msStats" title="Rückkehrzeiten und Beute unterwegs">Statistik</button>' +
-            '<span class="sp"></span><span class="ms-hint">Basis: Mass scavenging · Shinko to Kuma</span></div>';
+            '<span class="sp"></span><span class="ms-hint">Eigene Berechnung · Idee: Mass scavenging (Shinko to Kuma)</span></div>';
         var ui = $('<div id="msNewUI"></div>').html(html).appendTo('body');
         fitHeight(ui[0]);
 

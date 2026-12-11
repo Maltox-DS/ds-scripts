@@ -2,8 +2,9 @@
 
 ## Mass Scavenge Extended by Maltox
 
-Erweiterung für das Massenraubzug-Skript von Shinko to Kuma (Die Stämme).
-Das Originalskript wird unverändert geladen, die Erweiterung hängt sich nur ein.
+Massen-Raubzug für Die Stämme mit **eigener Berechnung**. Entstanden als Erweiterung für das Massenraubzug-Skript
+von Shinko to Kuma, seit Dezember 2026 aber unabhängig davon: Es wird kein fremdes Skript mehr geladen,
+nur die Massen-Raubzug-Seiten des Spiels.
 
 ## Einbinden (Schnellleiste → Ziel-URL)
 
@@ -23,9 +24,11 @@ Zum sofortigen Testen statt `@main` den Commit-Hash verwenden (z. B. `@abc1234`)
 
 ## Funktionen
 
-- **Neues Einstellungsfenster** – kompaktes Fenster im Stämme-Stil (Einheiten mit Reserve/Max,
-  Stufen, Rückkehr, Verteilung). Das Original läuft unsichtbar im Hintergrund und rechnet weiter;
-  fehlen dessen Felder (z. B. nach einem Update von Shinko), wird automatisch das Original angezeigt.
+- **Einstellungsfenster** – kompaktes Fenster im Stämme-Stil (Einheiten mit Reserve/Max, Stufen, Rückkehr, Verteilung).
+- **Eigene Berechnung** – *Ausgewogen*: alle freien Stufen laufen gleich lange (so lange wie die Truppen reichen,
+  höchstens bis zur eingestellten Rückkehr). *Höhere zuerst*: obere Stufen werden bis zur Rückkehrzeit gefüllt,
+  der Rest geht in die unteren. Truppen werden in der eingestellten Reihenfolge verwendet.
+  Off-/Deff-Dorf (für die getrennten Zeiten) nach den Truppen zu Hause: Axt/LKav/bBogen gegen Speer/Schwert/Bogen/SKav.
 - **Max pro Einheit** – zusätzlich zur Reserve (Backup): höchstens so viele Truppen pro Dorf losschicken.
 - **Reserve zählt auch Truppen unterwegs** – optionaler Schalter (Standard: aus). Truppen, die gerade angreifen,
   unterstützen oder zurückkehren, werden auf die Reserve angerechnet (Truppen auf Raubzug nicht). Dafür wird beim
@@ -44,7 +47,6 @@ Zum sofortigen Testen statt `@main` den Commit-Hash verwenden (z. B. `@abc1234`)
 - **Vorschau** – öffnet sich nach „Calculate runtimes“ automatisch: Truppen je Stufe, Dauer,
   Rückkehr, geschätzte Beute, mit Stämme-Icons. Abschicken direkt aus der Vorschau,
   jede Gruppe per eigenem Klick. Nach dem letzten Senden schließen sich alle Fenster.
-  Das Launch-Fenster des Originals wird nicht mehr angezeigt.
 - **Übersicht** – immer alle Dörfer: pro Dorf und Stufe frei / gesperrt / Restzeit (live), letzte Rückkehr
   (früheste grün, späteste rot) und Beute unterwegs je Rohstoff. Funktioniert auch auf dem Handy.
 - **Rückkehr „Täglich um“** – dritte Zeit-Option: nur Uhrzeit eingeben (z. B. 08:00); ist sie schon vorbei,

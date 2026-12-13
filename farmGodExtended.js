@@ -1278,8 +1278,8 @@ window.FarmGod.Main = (function (Library, Translation) {
     const mobile = $('#mobileHeader').length > 0;
     const notify = (ok, text) => {
       console[ok ? 'log' : 'warn']('FarmGod Extended: ' + text);
-      // Am Handy gibt es keine Konsole – dort kurz als Meldung anzeigen
-      if (mobile) (ok ? UI.SuccessMessage : UI.ErrorMessage)(text, 3000);
+      // Am Handy gibt es keine Konsole – dort nur Probleme kurz anzeigen (Erfolg bleibt still)
+      if (mobile && !ok) UI.ErrorMessage(text, 3000);
     };
 
     if (prev === null) {

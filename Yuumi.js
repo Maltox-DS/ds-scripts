@@ -98,6 +98,7 @@ javascript:(function(){
                     'Keine Farm-Einträge mehr.<br>Auto-Enter automatisch beendet.',
                     'stopped'
                 );
+                setTimeout(dieterNachFarmen, 2500);
                 return;
             }
 
@@ -113,6 +114,18 @@ javascript:(function(){
         $(document).trigger(e);
 
         timer = setTimeout(pressEnter, randomDelay());
+    }
+
+    /* Hauptkommissar Dieter (falls vorhanden) nach dem Farmen Bescheid geben.
+       Ohne Dieter passiert hier nichts. Am PC (Tampermonkey) nur ein Ereignis; in der App wird Dieters
+       Schnellleisten-Skript geladen, dessen Adresse Dieter selbst im Browser hinterlegt hat. */
+    function dieterNachFarmen(){
+        try {
+            if(botProtectionActive()) return;
+            if(window.__hkDieterPc){ document.dispatchEvent(new CustomEvent('dieter:aktualisieren')); return; }
+            var url = localStorage.getItem('dsn_qb_url');
+            if(url && /^https:\/\//.test(url)){ window.__dieterAuto = true; $.getScript(url); }
+        } catch(e) { /* Dieter ist optional */ }
     }
 
     function stop(){

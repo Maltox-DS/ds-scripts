@@ -61,7 +61,7 @@ javascript:(function(){
         showModal('Auto-Enter gestoppt.', 'stopped');
         // Wurde schon mindestens ein Farmzug geschickt, Dieter ebenfalls Bescheid geben
         if(remainingRows() < startRows){
-            setTimeout(dieterNachFarmen, 1000);
+            setTimeout(dieterNachFarmen, 300);
         }
     }
 
@@ -97,17 +97,18 @@ javascript:(function(){
         if(remainingRows() === 0){
             emptyChecks++;
 
-            if(emptyChecks >= 3){
+            if(emptyChecks >= 2){
                 stop();
                 showModal(
                     'Keine Farm-Einträge mehr.<br>Auto-Enter automatisch beendet.',
                     'stopped'
                 );
-                setTimeout(dieterNachFarmen, 1000);
+                setTimeout(dieterNachFarmen, 300);
                 return;
             }
 
-            timer = setTimeout(pressEnter, randomDelay());
+            // kurz gegenprüfen, ob wirklich nichts mehr kommt – dann sofort Schluss
+            timer = setTimeout(pressEnter, 150);
             return;
         }
 

@@ -103,9 +103,27 @@
   log('');
 
   if (!reports.length) {
-    log('✗ Keine Berichte erkannt. Ausschnitt der Seite:');
-    const c = doc.getElementById('content_value') || doc.body;
-    log(clean(c.innerHTML).slice(0, 1200));
+    log('✗ Keine Berichte in der Seite selbst – die App lädt die Liste vermutlich nach.');
+    log('');
+    // Spurensuche: wohin lädt die Seite die Berichte nach?
+    const html = list.html.replace(/&amp;/g, '&');
+    const urls = [...new Set((html.match(/(?:\\?\/)?game\.php[^"'\s<>]*?report[^"'\s<>]*/g) || []).map(u => u.replace(/\\\//g, '/')))]
+      .filter(u => !/mode=(attack|defense|support|trade|event|other|forwarded|public|filter|block)\b/.test(u));
+    log('Adressen mit „report“ in der Seite:');
+    urls.slice(0, 15).forEach(u => log('  ' + u.slice(0, 140)));
+    const ajax = [...new Set((html.match(/["'](?:ajax|ajaxaction|action)["']?\s*[:=,]\s*["'][\w-]+["']/g) || []))];
+    if (ajax.length) log('Ajax-Hinweise: ' + ajax.slice(0, 10).join(' · '));
+    log('');
+    log('Skripte, die mit Berichten zu tun haben:');
+    const scripts = [...doc.querySelectorAll('script')].map(x => x.textContent).filter(t => /report/i.test(t) && !/topNav\.setMenu/.test(t));
+    scripts.slice(0, 4).forEach((t, i) => log(`--- Skript ${i + 1} (${t.length} Zeichen) ---\n` + clean(t).slice(0, 900)));
+    const c = doc.getElementById('content_value') || doc.querySelector('#content, .content, main') || doc.body;
+    log('');
+    log('Seiteninhalt ohne Skripte (Ausschnitt):');
+    const cc = c.cloneNode(true); cc.querySelectorAll('script, style').forEach(x => x.remove());
+    log(clean(cc.innerHTML).slice(0, 1500));
+    log('');
+    log('Bausteine mit Kennung: ' + [...new Set([...doc.querySelectorAll('[id]')].map(e => e.id))].filter(x => /report|list|content|mds/i.test(x)).slice(0, 20).join(', '));
     return;
   }
 

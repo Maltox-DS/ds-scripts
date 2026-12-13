@@ -179,6 +179,11 @@ javascript:(function(){
         m.querySelector("button").onclick =
             onButton || function(){ m.remove(); };
 
+        // Grüne Hinweise (fertig / gestoppt) verschwinden nach kurzer Zeit von selbst
+        if(type === 'stopped' && !onButton){
+            setTimeout(function(){ if(m.parentNode) m.remove(); }, 2500);
+        }
+
         return m;
     }
 

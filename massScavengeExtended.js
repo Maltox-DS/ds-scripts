@@ -989,7 +989,18 @@ var premiumBtnEnabled = false;
         if (sentCount >= sendList.length) {
             lastPreview = null;
             setTimeout(function () { closeAll(); UI.SuccessMessage('Raubzüge abgeschickt.'); }, 700);
+            setTimeout(dieterNachRaubzug, 2500);
         }
+    }
+    /* Hauptkommissar Dieter (falls vorhanden) nach dem Abschicken Bescheid geben.
+       Ohne Dieter passiert hier nichts. Mit Dieter am PC (Tampermonkey) wird nur ein Ereignis ausgelöst;
+       in der App wird Dieters Schnellleisten-Skript geladen, dessen Adresse Dieter selbst im Browser hinterlegt hat. */
+    function dieterNachRaubzug() {
+        try {
+            if (window.__hkDieterPc) { document.dispatchEvent(new CustomEvent('dieter:aktualisieren')); return; }
+            var url = localStorage.getItem('dsn_qb_url');
+            if (url && /^https:\/\//.test(url)) { window.__dieterAuto = true; $.getScript(url); }
+        } catch (e) { /* Dieter ist optional */ }
     }
     /* Mindestens 200 ms zwischen zwei Sende-Anfragen (höchstens 5 pro Sekunde, wie im Original) */
     var SEND_GAP = 210, lastSend = 0, sendQueue = Promise.resolve();
@@ -1001,14 +1012,23 @@ var premiumBtnEnabled = false;
             });
         });
     }
+    /* Bot-Schutz des Spiels: steht das Rätsel auf der Seite, wird nichts mehr geschickt */
+    var botStop = false;
+    function botschutz() { return !!document.querySelector('#botprotection_quest, .bot-protection-row'); }
+    function botHinweis() { UI.ErrorMessage('Das Spiel stellt gerade ein Bot-Rätsel. Bitte erst lösen – es wurde nichts weiter geschickt.'); }
     window.msSend = function (i, btn) {
         var gr = sendList[i];
         if (!gr || btn.disabled) return;
+        if (botStop || botschutz()) { botStop = true; botHinweis(); return; }
         btn.disabled = true;
         btn.value = 'Sende…';
         throttled(function () { doSend(gr, btn); });
     };
     function doSend(gr, btn) {
+        if (botStop || botschutz()) {           /* vor jedem einzelnen Senden erneut prüfen */
+            if (!botStop) botHinweis();
+            botStop = true; btn.disabled = false; btn.value = 'Bot-Schutz'; return;
+        }
         if (gr.orig != null && typeof sendGroup === 'function') { sendGroup(gr.orig, false); return groupDone(gr, btn, true); }
         btn.value = 'Sende…';
         TribalWars.post('scavenge_api', { ajaxaction: 'send_squads' }, { squad_requests: gr.reqs },

@@ -1265,19 +1265,39 @@ window.FarmGod.Main = (function (Library, Translation) {
   // ausgewählte Gruppe um. Danach wieder auf die Gruppe zurückschalten, die beim
   // Laden der Seite aktiv war – nur wenn sie sich tatsächlich unterscheidet.
   const restorePreviousGroup = function (usedGroup) {
-    let prev =
-      typeof game_data !== 'undefined' && game_data.group_id !== undefined
-        ? String(game_data.group_id)
-        : null;
-    if (prev === null || prev === String(usedGroup)) return Promise.resolve();
+    // [Maltox] Vorherige Gruppe: aus game_data, sonst aus der Adresse der aktuellen Seite
+    let prev = null;
+    try {
+      if (typeof game_data !== 'undefined' && game_data.group_id !== undefined && game_data.group_id !== null && game_data.group_id !== '')
+        prev = String(game_data.group_id);
+    } catch (e) {}
+    if (prev === null) {
+      let g = new URLSearchParams(window.location.search).get('group');
+      if (g !== null && g !== '') prev = String(g);
+    }
+    const mobile = $('#mobileHeader').length > 0;
+    const notify = (ok, text) => {
+      console[ok ? 'log' : 'warn']('FarmGod Extended: ' + text);
+      // Am Handy gibt es keine Konsole – dort kurz als Meldung anzeigen
+      if (mobile) (ok ? UI.SuccessMessage : UI.ErrorMessage)(text, 3000);
+    };
+
+    if (prev === null) {
+      notify(false, 'Vorherige Gruppe unbekannt – Gruppe nicht zurückgesetzt');
+      return Promise.resolve();
+    }
+    if (prev === String(usedGroup)) return Promise.resolve();
+
+    // Genau wie beim Laden der Truppen (inkl. page-Parameter), nur mit der alten Gruppe
     return $.get(
       TribalWars.buildURL('GET', 'overview_villages', {
         mode: 'combined',
         group: prev,
+        page: -1,
       })
     ).then(
-      () => console.log('FarmGod Extended: Gruppe zurückgesetzt auf', prev),
-      () => console.warn('FarmGod Extended: Gruppe konnte nicht zurückgesetzt werden')
+      () => notify(true, 'Gruppe zurückgesetzt (' + usedGroup + ' → ' + prev + ')'),
+      () => notify(false, 'Gruppe konnte nicht zurückgesetzt werden')
     );
   };
 

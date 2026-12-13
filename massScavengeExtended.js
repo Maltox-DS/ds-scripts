@@ -989,7 +989,7 @@ var premiumBtnEnabled = false;
         if (sentCount >= sendList.length) {
             lastPreview = null;
             setTimeout(function () { closeAll(); UI.SuccessMessage('Raubzüge abgeschickt.'); }, 700);
-            setTimeout(dieterNachRaubzug, 2500);
+            setTimeout(dieterNachRaubzug, 1000);
         }
     }
     /* Hauptkommissar Dieter (falls vorhanden) nach dem Abschicken Bescheid geben.

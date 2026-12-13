@@ -6,6 +6,7 @@ javascript:(function(){
     var observer = null;
     var emptyChecks = 0;
     var xhrOriginal = null;
+    var startRows = 0;
 
     var BOT_SELECTOR = "#botprotection_quest, .bot-protection-row";
 
@@ -58,6 +59,10 @@ javascript:(function(){
         if(!running) return;
         stop();
         showModal('Auto-Enter gestoppt.', 'stopped');
+        // Wurde schon mindestens ein Farmzug geschickt, Dieter ebenfalls Bescheid geben
+        if(remainingRows() < startRows){
+            setTimeout(dieterNachFarmen, 1000);
+        }
     }
 
     function checkResponse(xhr){
@@ -98,7 +103,7 @@ javascript:(function(){
                     'Keine Farm-Einträge mehr.<br>Auto-Enter automatisch beendet.',
                     'stopped'
                 );
-                setTimeout(dieterNachFarmen, 2500);
+                setTimeout(dieterNachFarmen, 1000);
                 return;
             }
 
@@ -190,6 +195,8 @@ javascript:(function(){
         );
         return;
     }
+
+    startRows = remainingRows();
 
     // 2. jQuery-AJAX-Antworten prüfen
     $(document).on("ajaxComplete.autoEnterBot", function(event, xhr){

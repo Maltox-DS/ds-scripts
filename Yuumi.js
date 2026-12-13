@@ -181,7 +181,7 @@ javascript:(function(){
 
         // Grüne Hinweise (fertig / gestoppt) verschwinden nach kurzer Zeit von selbst
         if(type === 'stopped' && !onButton){
-            setTimeout(function(){ if(m.parentNode) m.remove(); }, 2500);
+            setTimeout(function(){ if(m.parentNode) m.remove(); }, 500);
         }
 
         return m;

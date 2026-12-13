@@ -5,6 +5,27 @@
 ScriptAPI.register('FarmGod', true, 'Warre', 'nl.tribalwars@coma.innogames.de');
 
 window.FarmGod = {};
+
+/* [Maltox] Bot-Schutz des Spiels: steht das Rätsel auf der Seite oder kommt es in einer geladenen Seite,
+   hält FarmGod sofort an – nichts wird weiter geladen oder geschickt. */
+window.FarmGod.botSel = '#botprotection_quest, .bot-protection-row';
+window.FarmGod.botStop = false;
+window.FarmGod.botNow = function () {
+  return !!document.querySelector(window.FarmGod.botSel);
+};
+window.FarmGod.botIn = function ($html) {
+  try {
+    return !!($html && ($html.find(window.FarmGod.botSel).length || $html.filter(window.FarmGod.botSel).length));
+  } catch (e) {
+    return false;
+  }
+};
+window.FarmGod.botAlarm = function () {
+  if (!window.FarmGod.botStop) {
+    UI.ErrorMessage('Das Spiel stellt gerade ein Bot-Rätsel. Bitte erst lösen und FarmGod danach neu starten – es hat angehalten.', 8000);
+  }
+  window.FarmGod.botStop = true;
+};
 window.FarmGod.Library = (function () {
   /**** TribalWarsLibrary.js ****/
   if (typeof window.twLib === 'undefined') {
@@ -210,12 +231,23 @@ window.FarmGod.Library = (function () {
       ? `&Farm_page=${page}`
       : `&page=${page}`;
 
+    if (window.FarmGod.botStop || window.FarmGod.botNow()) {
+      window.FarmGod.botAlarm();
+      return Promise.reject(new Error('Bot-Schutz'));
+    }
+
     return twLib
       .ajax({
         url: url + pageText,
       })
       .then((html) => {
-        return wrapFn(page, $(html));
+        let $html = $(html);
+        // [Maltox] Jede geladene Seite auf das Bot-Rätsel prüfen
+        if (window.FarmGod.botIn($html) || window.FarmGod.botNow()) {
+          window.FarmGod.botAlarm();
+          return Promise.reject(new Error('Bot-Schutz'));
+        }
+        return wrapFn(page, $html);
       });
   };
 
@@ -453,6 +485,12 @@ window.FarmGod.Main = (function (Library, Translation) {
   let farmBusy = false;
 
   const init = function () {
+    // [Maltox] Beim Start: steht das Rätsel schon da, gar nicht erst loslegen
+    if (window.FarmGod.botNow()) {
+      window.FarmGod.botAlarm();
+      return;
+    }
+    window.FarmGod.botStop = false;
     if (
       game_data.features.Premium.active &&
       game_data.features.FarmAssistent.active
@@ -1397,6 +1435,11 @@ window.FarmGod.Main = (function (Library, Translation) {
   };
 
   const sendFarm = function ($this) {
+    // [Maltox] Vor jedem einzelnen Abschicken prüfen
+    if (window.FarmGod.botStop || window.FarmGod.botNow()) {
+      window.FarmGod.botAlarm();
+      return;
+    }
     let n = Timing.getElapsedTimeSinceLoad();
     if (
       !farmBusy &&

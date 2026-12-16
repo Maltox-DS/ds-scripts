@@ -1164,13 +1164,23 @@ window.FarmGod.Main = (function (Library, Translation) {
     // Gibt Sekunden zurück oder null, wenn nichts Lesbares gefunden wurde.
     function getLastReportTime($row) {
       let text = null;
-      $row.children('td').each((i, td) => {
-        let t = $(td).text().trim();
-        if (/\d{1,2}:\d{2}:\d{2}/.test(t)) {
-          text = t;
-          return false;
-        }
-      });
+      let findIn = ($r) => {
+        $r.children('td').each((i, td) => {
+          let t = $(td).text().trim();
+          if (/\d{1,2}:\d{2}:\d{2}/.test(t)) {
+            text = t;
+            return false;
+          }
+        });
+      };
+      findIn($row);
+      // [Maltox] Am Handy steht die Zeit in einer eigenen Zeile unter dem Dorf:
+      // die folgenden Zeilen bis zum nächsten Dorf mit durchsuchen
+      let $next = $row.next('tr');
+      while (!text && $next.length && !String($next.attr('id') || '').startsWith('village_')) {
+        findIn($next);
+        $next = $next.next('tr');
+      }
       if (!text) return null;
 
       let ts = null;
@@ -1255,6 +1265,17 @@ window.FarmGod.Main = (function (Library, Translation) {
       findNewbarbs(),
     ])
       .then(filterFarms)
+      .then(() => {
+        // [Maltox] Kontrolle (ohne Anfrage): wie viel hat das Skript erkannt?
+        try {
+          let cmds = Object.values(data.commands).reduce((n, a) => n + a.length, 0);
+          let farms = Object.values(data.farms.farms);
+          let withTime = farms.filter((f) => f.last_report).length;
+          let msg = `FarmGod: ${cmds} laufende Angriffe erkannt, Berichtszeit bei ${withTime}/${farms.length} Farmdörfern`;
+          console.log(msg);
+          UI.InfoMessage(msg, 5000);
+        } catch (e) {}
+      })
       .then(() => restorePreviousGroup(group))
       .then(() => {
         return data;

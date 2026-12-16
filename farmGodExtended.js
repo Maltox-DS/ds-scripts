@@ -483,6 +483,7 @@ window.FarmGod.Main = (function (Library, Translation) {
   const t = Translation.get();
   let curVillage = null;
   let farmBusy = false;
+  let sendErrors = 0; // [Maltox] Fehler beim Abschicken in Folge
 
   const init = function () {
     // [Maltox] Beim Start: steht das Rätsel schon da, gar nicht erst loslegen
@@ -1494,6 +1495,7 @@ window.FarmGod.Main = (function (Library, Translation) {
           source: $this.data('origin'),
         },
         function (r) {
+          sendErrors = 0;
           UI.SuccessMessage(r.success);
           $pb.data('current', $pb.data('current') + 1);
           UI.updateProgressBar(
@@ -1505,7 +1507,22 @@ window.FarmGod.Main = (function (Library, Translation) {
           farmBusy = false;
         },
         function (r) {
-          UI.ErrorMessage(r || t.messages.sendError);
+          // [Maltox] Unklare Antwort (z. B. Bot-Rätsel nur in der Serverantwort) oder
+          // mehrere Fehler hintereinander: anhalten, Zeile bleibt stehen
+          sendErrors++;
+          let msg = typeof r === 'string' ? r.trim() : '';
+          if (!msg || sendErrors >= 3 || window.FarmGod.botNow()) {
+            farmBusy = false;
+            window.FarmGod.botStop = true;
+            UI.ErrorMessage(
+              'FarmGod hat angehalten: Der Server hat das Abschicken ' +
+                (msg ? 'mehrmals abgelehnt' : 'unerwartet abgelehnt') +
+                '. Bitte prüfen, ob ein Bot-Rätsel offen ist, und FarmGod danach neu starten.',
+              8000
+            );
+            return;
+          }
+          UI.ErrorMessage(msg || t.messages.sendError);
           $pb.data('current', $pb.data('current') + 1);
           UI.updateProgressBar(
             $pb,

@@ -1014,6 +1014,7 @@ var premiumBtnEnabled = false;
     }
     /* Bot-Schutz des Spiels: steht das Rätsel auf der Seite, wird nichts mehr geschickt */
     var botStop = false;
+    var sendErrors = 0; /* Fehler beim Senden in Folge */
     function botschutz() { return !!document.querySelector('#botprotection_quest, .bot-protection-row'); }
     function botHinweis() { UI.ErrorMessage('Das Spiel stellt gerade ein Bot-Rätsel. Bitte erst lösen – es wurde nichts weiter geschickt.'); }
     window.msSend = function (i, btn) {
@@ -1032,7 +1033,17 @@ var premiumBtnEnabled = false;
         if (gr.orig != null && typeof sendGroup === 'function') { sendGroup(gr.orig, false); return groupDone(gr, btn, true); }
         btn.value = 'Sende…';
         TribalWars.post('scavenge_api', { ajaxaction: 'send_squads' }, { squad_requests: gr.reqs },
-            function () { groupDone(gr, btn, true); }, function () { groupDone(gr, btn, false); });
+            function () { sendErrors = 0; groupDone(gr, btn, true); },
+            function (r) {
+                /* Unklare Antwort (z. B. Bot-Rätsel nur in der Serverantwort) oder 2 Fehler in Folge: anhalten */
+                sendErrors++;
+                var msg = typeof r === 'string' ? r.trim() : '';
+                if (!msg || sendErrors >= 2 || botschutz()) {
+                    botStop = true;
+                    UI.ErrorMessage('Der Server hat das Abschicken ' + (msg ? 'mehrmals' : 'unerwartet') + ' abgelehnt – es wird nichts weiter geschickt. Bitte prüfen, ob ein Bot-Rätsel offen ist.', 8000);
+                }
+                groupDone(gr, btn, false);
+            });
     }
 
     /* ---------- Alle Profile nacheinander berechnen ---------- */

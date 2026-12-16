@@ -1265,17 +1265,6 @@ window.FarmGod.Main = (function (Library, Translation) {
       findNewbarbs(),
     ])
       .then(filterFarms)
-      .then(() => {
-        // [Maltox] Kontrolle (ohne Anfrage): wie viel hat das Skript erkannt?
-        try {
-          let cmds = Object.values(data.commands).reduce((n, a) => n + a.length, 0);
-          let farms = Object.values(data.farms.farms);
-          let withTime = farms.filter((f) => f.last_report).length;
-          let msg = `FarmGod: ${cmds} laufende Angriffe erkannt, Berichtszeit bei ${withTime}/${farms.length} Farmdörfern`;
-          console.log(msg);
-          UI.InfoMessage(msg, 5000);
-        } catch (e) {}
-      })
       .then(() => restorePreviousGroup(group))
       .then(() => {
         return data;

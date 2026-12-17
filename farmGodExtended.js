@@ -483,6 +483,7 @@ window.FarmGod.Main = (function (Library, Translation) {
   const t = Translation.get();
   let curVillage = null;
   let farmBusy = false;
+  let liveArrivals = {}; // [Maltox] tatsächliche Ankunftszeiten je Ziel (Sekunden)
   let sendErrors = 0; // [Maltox] Fehler beim Abschicken in Folge
 
   const init = function () {
@@ -873,7 +874,7 @@ window.FarmGod.Main = (function (Library, Translation) {
                     <td style="text-align:center;">${val.fields.toFixed(2)}</td>
                     <td style="text-align:center;"><a href="#" data-origin="${val.origin.id
             }" data-target="${val.target.id}" data-template="${val.template.id
-            }" class="farmGod_icon farm_icon farm_icon_${val.template.name
+            }" data-coord="${val.target.coord}" data-travel="${val.travel || 0}" data-gap="${val.gap || 0}" data-lossb="${val.lossB ? 1 : 0}" class="farmGod_icon farm_icon farm_icon_${val.template.name
             }" style="margin:auto;"></a></td>
                   </tr>`;
         });
@@ -1244,20 +1245,27 @@ window.FarmGod.Main = (function (Library, Translation) {
       return data;
     };
 
+    // [Maltox] Befehle zuerst und immer für ALLE Dörfer laden (group 0), damit auch
+    // Angriffe aus Dörfern außerhalb der Farmgruppe zählen. Danach erst die Truppen
+    // der gewählten Gruppe – so bleibt die zuletzt gesetzte Gruppe die Farmgruppe
+    // und das Zurücksetzen braucht keine zusätzliche Anfrage.
+    let commandsLoaded = lib.processAllPages(
+      TribalWars.buildURL('GET', 'overview_villages', {
+        mode: 'commands',
+        type: 'attack',
+        group: 0,
+      }),
+      commandsProcessor
+    );
     return Promise.all([
-      lib.processAllPages(
-        TribalWars.buildURL('GET', 'overview_villages', {
-          mode: 'combined',
-          group: group,
-        }),
-        villagesProcessor
-      ),
-      lib.processAllPages(
-        TribalWars.buildURL('GET', 'overview_villages', {
-          mode: 'commands',
-          type: 'attack',
-        }),
-        commandsProcessor
+      commandsLoaded.then(() =>
+        lib.processAllPages(
+          TribalWars.buildURL('GET', 'overview_villages', {
+            mode: 'combined',
+            group: group,
+          }),
+          villagesProcessor
+        )
       ),
       lib.processAllPages(
         TribalWars.buildURL('GET', 'am_farm'),
@@ -1265,6 +1273,11 @@ window.FarmGod.Main = (function (Library, Translation) {
       ),
       findNewbarbs(),
     ])
+      .then(() => {
+        // [Maltox] Echte laufende Angriffe merken (vor dem Planen), für die Prüfung beim Klick
+        liveArrivals = {};
+        for (let c in data.commands) liveArrivals[c] = data.commands[c].slice();
+      })
       .then(filterFarms)
       .then(() => restorePreviousGroup(group))
       .then(() => {
@@ -1402,6 +1415,9 @@ window.FarmGod.Main = (function (Library, Translation) {
             target: { coord: el.coord, id: farmIndex.id },
             fields: distance,
             template: { name: template_name, id: template.id },
+            travel: Math.round(distance * template.speed * 60),
+            gap: 0,
+            lossB: true,
           });
           data.villages[prop].units = unitsLeft;
           if (mapLeft) data.villages[prop].unitMap = mapLeft;
@@ -1453,6 +1469,9 @@ window.FarmGod.Main = (function (Library, Translation) {
             target: { coord: el.coord, id: farmIndex.id },
             fields: distance,
             template: { name: template_name, id: template.id },
+            travel: Math.round(distance * template.speed * 60),
+            gap: maxTimeDiff,
+            lossB: false,
           });
 
           data.villages[prop].units = unitsLeft;
@@ -1470,6 +1489,23 @@ window.FarmGod.Main = (function (Library, Translation) {
     if (window.FarmGod.botStop || window.FarmGod.botNow()) {
       window.FarmGod.botAlarm();
       return;
+    }
+    // [Maltox] Beim Klick neu prüfen: Ankunft JETZT abschicken vs. alle bekannten
+    // Ankünfte (laufende + schon geschickte). Plan-Zeiten veralten, während man klickt.
+    let coord = String($this.data('coord') || '');
+    let travel = parseInt($this.data('travel')) || 0;
+    let gap = parseInt($this.data('gap')) || 0;
+    let arriveNow = Math.round(lib.getCurrentServerTime() / 1000) + travel;
+    if (!farmBusy && coord && gap > 0 && String($this.data('lossb')) !== '1') {
+      let clash = (liveArrivals[coord] || []).some((ts) => Math.abs(ts - arriveNow) < gap);
+      if (clash) {
+        let $pbS = $('#FarmGodProgessbar');
+        $pbS.data('current', $pbS.data('current') + 1);
+        UI.updateProgressBar($pbS, $pbS.data('current'), $pbS.data('max'));
+        $this.closest('.farmRow').remove();
+        UI.InfoMessage('Übersprungen: ' + coord + ' – käme zu dicht an einem anderen Angriff an', 1500);
+        return;
+      }
     }
     let n = Timing.getElapsedTimeSinceLoad();
     if (
@@ -1496,6 +1532,11 @@ window.FarmGod.Main = (function (Library, Translation) {
         },
         function (r) {
           sendErrors = 0;
+          // [Maltox] Tatsächliche Ankunft merken
+          if (coord) {
+            if (!liveArrivals[coord]) liveArrivals[coord] = [];
+            liveArrivals[coord].push(arriveNow);
+          }
           UI.SuccessMessage(r.success);
           $pb.data('current', $pb.data('current') + 1);
           UI.updateProgressBar(

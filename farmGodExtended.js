@@ -217,9 +217,15 @@ window.FarmGod.Library = (function () {
         ? 10
         : parseInt($html.find('input[name="page_size"]').val());
 
-    if (page == -1 && villageLength == 1000) {
-      return Math.floor(1000 / pageSize);
-    } else if (page < navLength) {
+    // [Maltox] "Alle" (page=-1) liefert höchstens 1000 Zeilen. Bei mehr Einträgen
+    // auf der passenden normalen Seite weiterlesen. Ist die Seitengröße nicht
+    // lesbar, ab Seite 1 weiterlesen – doppelte Einträge schaden nicht, fehlende schon.
+    if (page == -1 && villageLength >= 1000) {
+      let ps = parseInt(pageSize);
+      if (!(ps > 0)) ps = 1000;
+      let next = Math.floor(1000 / ps);
+      return next > 0 ? next : 1;
+    } else if (page >= 0 && page < navLength) {
       return page + 1;
     }
 

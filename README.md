@@ -28,7 +28,7 @@ Zum sofortigen Testen statt `@main` den Commit-Hash verwenden (z. B. `@abc1234`)
 - **Eigene Berechnung** – *Ausgewogen*: alle freien Stufen laufen gleich lange (so lange wie die Truppen reichen,
   höchstens bis zur eingestellten Rückkehr). *Höhere zuerst*: obere Stufen werden bis zur Rückkehrzeit gefüllt,
   der Rest geht in die unteren. Truppen werden in der eingestellten Reihenfolge verwendet.
-  Off-/Deff-Dorf (für die getrennten Zeiten) nach den Truppen zu Hause: Axt/LKav/bBogen gegen Speer/Schwert/Bogen/SKav.
+  Eine Rückkehrzeit für alle Dörfer (keine getrennten Zeiten mehr für Off- und Deff-Dörfer).
 - **Max pro Einheit** – zusätzlich zur Reserve (Backup): höchstens so viele Truppen pro Dorf losschicken.
 - **Reserve zählt auch Truppen unterwegs** – optionaler Schalter (Standard: aus). Truppen, die gerade angreifen,
   unterstützen oder zurückkehren, werden auf die Reserve angerechnet (Truppen auf Raubzug nicht). Dafür wird beim
@@ -53,7 +53,10 @@ Zum sofortigen Testen statt `@main` den Commit-Hash verwenden (z. B. `@abc1234`)
   wird automatisch der nächste Tag genommen.
 - **Rückkehr „Mehrere Zeiten“** – vierte Zeit-Option: feste Zeiten eintragen (z. B. 08:00, 12:00, 16:00, 20:00, 00:00),
   berechnet wird immer bis zur nächsten. Liegt die nächste Zeit näher als die Mindest-Laufzeit (Standard 30 Min.),
-  wird die übernächste genommen. Gilt für Off- und Deff-Dörfer, wird pro Profil gespeichert.
+  wird die übernächste genommen. Wird pro Profil gespeichert.
+- **🌙 Nachtmodus** – Haken oben in der Kopfzeile des Fensters, dahinter die Uhrzeit (z. B. 07:30). Solange der Haken
+  gesetzt ist, kehren alle Raubzüge zu dieser Uhrzeit zurück (heute oder morgen) – egal welches Profil und auch bei
+  „Alle Profile berechnen“. Die übrigen Zeiten bleiben gespeichert und gelten wieder, sobald der Haken raus ist.
 - **Gruppe wiederherstellen** – nach dem Berechnen bzw. nach Übersicht/Statistik wechselt das Spiel automatisch
   wieder auf die vorher ausgewählte Dorfgruppe (eine zusätzliche Seitenabfrage).
 - **Statistik** – Effizienz auf einen Blick: Beute pro Stunde (mit 24-h-Hochrechnung), Beute unterwegs,

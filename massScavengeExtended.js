@@ -246,6 +246,14 @@ var premiumBtnEnabled = false;
         });
         return best;
     }
+    /* ---------- Nachtmodus: gilt für alle Profile, solange der Haken gesetzt ist (nicht im Profil gespeichert) ---------- */
+    function loadNight() { try { var o = JSON.parse(lsGet('msNight')); if (o && typeof o.time === 'string') return { on: !!o.on, time: o.time }; } catch (e) {} return { on: false, time: '08:00' }; }
+    function saveNight(n) { lsSet('msNight', JSON.stringify({ on: !!n.on, time: n.time || '08:00' })); }
+    /* Stunden bis zur Nacht-Rückkehr, oder null wenn der Nachtmodus aus ist */
+    function nightHours() {
+        var n = loadNight(); if (!n.on) return null;
+        var d = nextOccurrence(n.time); return d ? (d.getTime() - nowMs()) / 3600000 : null;
+    }
     function ymd(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
     function hm(d) { return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
     /* Vor jeder Berechnung: im Modus "täglich" Datum/Uhrzeit im Original auf den nächsten Termin setzen */
@@ -254,7 +262,7 @@ var premiumBtnEnabled = false;
         if (mode !== 'daily' && mode !== 'slots') return;
         var o, d;
         if (mode === 'slots') { o = d = nextSlot(); }
-        else { var dl = loadDaily(); o = nextOccurrence(dl.off); d = nextOccurrence(dl.def); }
+        else { var dl = loadDaily(); o = d = nextOccurrence(dl.off); }
         if (!o || !d) return;
         var set = function (id, v) { var e = document.getElementById(id); if (e) { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); } };
         var r = document.getElementById('timeSelectorDate');
@@ -518,7 +526,9 @@ var premiumBtnEnabled = false;
     function engReady() {
         var c = engRead();
         engSave(c);
-        var off = engHours(c, 'off'), def = engHours(c, 'def');
+        var off = engHours(c, 'off'), def = off;   /* eine Rückkehrzeit für Off- und Deff-Dörfer */
+        var nh = nightHours();
+        if (nh != null) { off = def = nh; }      /* Nachtmodus überschreibt alle anderen Zeiten */
         if (!(off > 0) || !(def > 0)) { UI.ErrorMessage('Rückkehrzeit liegt in der Vergangenheit oder ist leer.'); return; }
         window.time = { off: off, def: def };
         window.keepHome = c.keep;
@@ -1536,6 +1546,9 @@ var premiumBtnEnabled = false;
             'background:#f4e4bc;color:#000;border:2px solid #804000;border-radius:4px;box-shadow:0 6px 24px rgba(0,0,0,.45);font:12px Verdana,Arial,sans-serif}' +
             '#msNewUI .ms-h{background:linear-gradient(#c1a264,#a4884d);padding:7px 10px;font-weight:bold;font-size:14px;border-bottom:1px solid #804000;display:flex;align-items:center;gap:8px;cursor:move;position:sticky;top:0;z-index:2}' +
             '#msNewUI .ms-h .sp{flex:1}#msNewUI .ms-h small{font-weight:normal;font-size:11px;color:#5a3c10}' +
+            '#msNewUI .ms-night{display:inline-flex;align-items:center;gap:4px;font-weight:bold;font-size:12px;padding:2px 6px;border-radius:4px;background:rgba(255,255,255,.25);cursor:pointer}' +
+            '#msNewUI .ms-night.on{background:#1f2a52;color:#fff}#msNewUI .ms-night input[type=time]{width:78px;font-size:12px}' +
+            '#msNewUI .ms-nightnote{font-size:11px;color:#1f2a52;font-weight:bold}' +
             '#msNewUI .ms-barslot{padding:8px 10px;background:#ecd9a8;border-bottom:1px solid #c1a264;line-height:26px}' +
             '#msNewUI #msProfileBar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px}' +
             '#msProfileBar .ms-pg{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}' +
@@ -1616,11 +1629,13 @@ var premiumBtnEnabled = false;
             return '<label class="ms-stage' + (on ? ' on' : '') + '"><input type="checkbox" class="ms-cat" data-k="' + k + '"' + (on ? ' checked' : '') + '><span class="ms-st">' + k + '</span> ' + STAGE_NAMES[k] + '</label>';
         }).join('');
         var tm0 = lsGet('msTimeMode'), tMode = (tm0 === 'daily' || tm0 === 'slots') ? tm0 : ($('#timeSelectorDate').is(':checked') ? 'd' : 'h'), dly = loadDaily(), slt = loadSlots();
-        var dateMode = tMode === 'd';
+        var dateMode = tMode === 'd', ngt = loadNight();
         var bal = !$('#settingPriorityPriority').is(':checked');
         var p = loadProfiles();
         var html =
             '<div class="ms-h"><span>⚔ Mass Scavenge Extended</span><small>by Maltox</small><small>· Profil „' + esc(p.active) + '“</small><span class="sp"></span>' +
+            '<label class="ms-night' + (ngt.on ? ' on' : '') + '" title="Solange der Haken gesetzt ist, kehren alle Raubzüge zu dieser Uhrzeit zurück – für jedes Profil und auch bei „Alle Profile berechnen“. Die anderen Zeiten bleiben gespeichert.">' +
+            '<input type="checkbox" id="msNightOn"' + (ngt.on ? ' checked' : '') + '> 🌙 Nachtmodus <input type="time" id="msNightTime" value="' + esc(ngt.time) + '"></label>' +
             '<button type="button" class="btn" id="msReset" title="Einstellungen des Originals zurücksetzen">↺ Reset</button>' +
             '<button type="button" class="btn" id="msUiClose" title="Schließen">✕</button></div>' +
             '<div class="ms-barslot"></div>' +
@@ -1633,18 +1648,16 @@ var premiumBtnEnabled = false;
             '<div class="ms-card"><h4>Rückkehr</h4><div class="ms-in">' +
             '<div class="ms-seg"><span data-m="h" class="' + (tMode === 'h' ? 'a' : '') + '" title="Laufzeit in Stunden">Laufzeit</span><span data-m="d" class="' + (tMode === 'd' ? 'a' : '') + '" title="Datum + Uhrzeit">Datum</span><span data-m="daily" class="' + (tMode === 'daily' ? 'a' : '') + '" title="Immer zur nächsten Uhrzeit – ist sie vorbei, zählt der nächste Tag">Täglich um</span><span data-m="slots" class="' + (tMode === 'slots' ? 'a' : '') + '" title="Mehrere feste Zeiten – es wird immer bis zur nächsten gerechnet">Mehrere Zeiten</span></div>' +
             '<div class="ms-rt ms-rt-h"' + (tMode === 'h' ? '' : ' style="display:none"') + '>' +
-            '<b>Off-Dörfer</b><input type="text" class="ms-h-off" style="width:70px" value="' + esc($('.runTime_off').val() || '') + '"><span class="ms-hint ms-hh-off"></span>' +
-            '<b>Deff-Dörfer</b><input type="text" class="ms-h-def" style="width:70px" value="' + esc($('.runTime_def').val() || '') + '"><span class="ms-hint ms-hh-def"></span></div>' +
+            '<b>Stunden</b><input type="text" class="ms-h-off" style="width:70px" value="' + esc($('.runTime_off').val() || '') + '"><span class="ms-hint ms-hh-off"></span></div>' +
             '<div class="ms-rt ms-rt-t"' + (tMode === 'daily' ? '' : ' style="display:none"') + '>' +
-            '<b>Off-Dörfer</b><input type="time" class="ms-t-off" value="' + esc(dly.off) + '"><span class="ms-hint ms-th-off"></span>' +
-            '<b>Deff-Dörfer</b><input type="time" class="ms-t-def" value="' + esc(dly.def) + '"><span class="ms-hint ms-th-def"></span></div>' +
+            '<b>Uhrzeit</b><input type="time" class="ms-t-off" value="' + esc(dly.off) + '"><span class="ms-hint ms-th-off"></span></div>' +
             '<div class="ms-rt ms-rt-s"' + (tMode === 'slots' ? '' : ' style="display:none"') + '>' +
             '<b>Zeiten</b><input type="text" class="ms-s-times" style="width:100%;box-sizing:border-box" placeholder="z. B. 08:00, 12:00, 16:00, 20:00, 00:00" value="' + esc(slt.times) + '"><span></span>' +
             '<b>Mindestens</b><span><input type="number" class="ms-s-min" min="0" max="600" step="5" style="width:55px" value="' + esc(String(slt.min)) + '"> Min. Laufzeit</span><span></span>' +
             '<span></span><span class="ms-hint ms-sh" style="grid-column:2/4"></span></div>' +
             '<div class="ms-rt ms-rt-d"' + (tMode === 'd' ? '' : ' style="display:none"') + '>' +
-            '<b>Off-Dörfer</b><span><input type="date" class="ms-d-offDay" value="' + esc($('#offDay').val() || '') + '"> <input type="time" class="ms-d-offTime" value="' + esc($('#offTime').val() || '') + '"></span><span></span>' +
-            '<b>Deff-Dörfer</b><span><input type="date" class="ms-d-defDay" value="' + esc($('#defDay').val() || '') + '"> <input type="time" class="ms-d-defTime" value="' + esc($('#defTime').val() || '') + '"></span><span></span></div>' +
+            '<b>Rückkehr</b><span><input type="date" class="ms-d-offDay" value="' + esc($('#offDay').val() || '') + '"> <input type="time" class="ms-d-offTime" value="' + esc($('#offTime').val() || '') + '"></span><span></span></div>' +
+            '<div class="ms-in ms-nightnote"' + (ngt.on ? '' : ' style="display:none"') + '>🌙 Nachtmodus aktiv – diese Zeiten ruhen, alle kehren zur Nacht-Uhrzeit zurück.</div>' +
             '</div></div>' +
             '<div class="ms-card"><h4>Verteilung</h4><div class="ms-in ms-radio">' +
             '<label class="' + (bal ? 'a' : '') + '"><input type="radio" name="msPrio" value="b"' + (bal ? ' checked' : '') + '> <b>Ausgewogen</b><br><span class="ms-hint">gleichmäßig über alle Stufen</span></label>' +
@@ -1697,10 +1710,10 @@ var premiumBtnEnabled = false;
             $(this).closest('.ms-stage').toggleClass('on', this.checked);
         });
         /* --- Rückkehr --- */
-        function hh() { ui.find('.ms-hh-off').text(hoursHint(ui.find('.ms-h-off').val())); ui.find('.ms-hh-def').text(hoursHint(ui.find('.ms-h-def').val())); }
+        function hh() { ui.find('.ms-hh-off').text(hoursHint(ui.find('.ms-h-off').val())); }
         hh();
         function th() {
-            ['off', 'def'].forEach(function (x) { var n = nextOccurrence(ui.find('.ms-t-' + x).val()); ui.find('.ms-th-' + x).text(n ? 'nächste: ' + fmtDate(n.getTime(), true) : ''); });
+            var n = nextOccurrence(ui.find('.ms-t-off').val()); ui.find('.ms-th-off').text(n ? 'nächste: ' + fmtDate(n.getTime(), true) : '');
         }
         th();
         function sh() {
@@ -1720,14 +1733,29 @@ var premiumBtnEnabled = false;
             if (r) { r.checked = true; fire(r); fire(r, 'change'); }
             th(); sh();
         });
-        ui.find('.ms-t-off, .ms-t-def').on('input change', function () {
-            lsSet('msDaily', JSON.stringify({ off: ui.find('.ms-t-off').val(), def: ui.find('.ms-t-def').val() })); storeActive(); th();
+        /* Eine Zeit für alle Dörfer: jede Eingabe gilt für Off- und Deff-Dörfer zugleich */
+        ui.find('.ms-t-off').on('input change', function () {
+            lsSet('msDaily', JSON.stringify({ off: this.value, def: this.value })); storeActive(); th();
         });
-        ui.find('.ms-h-off').on('input', function () { var o = $('.runTime_off')[0]; o.value = this.value; fire(o); hh(); });
-        ui.find('.ms-h-def').on('input', function () { var o = $('.runTime_def')[0]; o.value = this.value; fire(o); hh(); });
-        ['offDay', 'offTime', 'defDay', 'defTime'].forEach(function (id) {
-            ui.find('.ms-d-' + id).on('input change', function () { var o = document.getElementById(id); if (o) { o.value = this.value; fire(o); } });
+        ui.find('.ms-h-off').on('input', function () {
+            var v = this.value; ['.runTime_off', '.runTime_def'].forEach(function (sel) { var o = $(sel)[0]; if (o) { o.value = v; fire(o); } }); hh();
         });
+        [['offDay', 'defDay'], ['offTime', 'defTime']].forEach(function (ids) {
+            ui.find('.ms-d-' + ids[0]).on('input change', function () {
+                var v = this.value; ids.forEach(function (id) { var o = document.getElementById(id); if (o) { o.value = v; fire(o); } });
+            });
+        });
+        /* Nachtmodus: Haken + Uhrzeit, für alle Profile */
+        function nightUi() {
+            var n = loadNight(), nx = nextOccurrence(n.time);
+            ui.find('.ms-night').toggleClass('on', n.on).attr('title', n.on && nx ? 'Alle Raubzüge kehren zurück: ' + fmtDate(nx.getTime(), true) : ui.find('.ms-night').attr('title'));
+            ui.find('.ms-nightnote').toggle(n.on);
+            ui.find('.ms-rt').css('opacity', n.on ? 0.45 : 1);
+        }
+        ui.find('#msNightOn, #msNightTime').on('input change', function () {
+            saveNight({ on: ui.find('#msNightOn').is(':checked'), time: ui.find('#msNightTime').val() || '08:00' }); nightUi();
+        });
+        nightUi();
         /* --- Verteilung --- */
         ui.find('input[name=msPrio]').on('change', function () {
             var r = document.getElementById(this.value === 'b' ? 'settingPriorityBalanced' : 'settingPriorityPriority');
@@ -1741,7 +1769,7 @@ var premiumBtnEnabled = false;
         });
         /* Fenster verschiebbar */
         ui.find('.ms-h').on('mousedown', function (e) {
-            if ($(e.target).is('button')) return;
+            if ($(e.target).is('button, input') || $(e.target).closest('.ms-night').length) return;
             var el = ui[0], r = el.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
             el.style.margin = '0'; el.style.right = 'auto';
             function mv(ev) { el.style.left = (ev.clientX - dx) + 'px'; el.style.top = Math.max(0, ev.clientY - dy) + 'px'; }

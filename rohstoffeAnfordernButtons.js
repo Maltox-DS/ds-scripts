@@ -1,5 +1,5 @@
 /*
- * Rohstoffe anfordern by Maltox – Buttons im Hauptgebäude und Adelshof (Version 1.12)
+ * Rohstoffe anfordern by Maltox – Buttons im Hauptgebäude und Adelshof (Version 1.13)
  * Wird vom Tampermonkey-Loader rohstoffeAnfordern.user.js geladen:
  *   https://cdn.jsdelivr.net/gh/Maltox-DS/ds-scripts@main/rohstoffeAnfordernButtons.js
  */
@@ -841,10 +841,36 @@
         p.sent = true;
         st.busy = false;
         msg('SuccessMessage', 'Angefordert aus ' + p.name + ': ' + fmt(p.res.wood) + ' / ' + fmt(p.res.stone) + ' / ' + fmt(p.res.iron));
+        toDieter(st, p);
         update(st);
       },
       function () { st.busy = false; update(st); }
     );
+  }
+
+  // Staatsoberhaupt Dieter (falls installiert) macht aus den Anforderungen eines Plans ein To-do und erinnert, wenn alles da ist.
+  // Hier passiert nur: Eintrag in den Browser-Speicher + Ereignis auf der Seite. Keine Anfrage an DS, nichts an fremde Server.
+  function toDieter(st, p) {
+    try {
+      st.planId = st.planId || Date.now().toString(36);
+      var t = serverNow(); if (t < 1e12) t *= 1000;
+      var items = st.items.map(function (it) {
+        if (it.kind) return { kind: it.kind, label: it.label };
+        if (it.bid && it.name && it.to) return { b: it.bid, to: it.to, label: it.name + ' Stufe ' + (it.from && it.to !== it.from ? it.from + '–' + it.to : it.to) };
+        return { label: it.bid ? it.label : 'freie Menge (' + it.label + ')' };
+      });
+      var sets = st.items.some(function (it) { return it.kind; });
+      var q = load('dieter_rohanf_q', []);
+      if (!Array.isArray(q)) q = [];
+      q.push({
+        uid: st.planId + ':' + p.id, plan: st.planId, world: gd.world, sent: Math.floor(t / 1000),
+        target: { id: String(gd.village.id), name: gd.village.name, coord: gd.village.x + '|' + gd.village.y },
+        source: { id: String(p.id), name: p.name }, res: p.res, travel: p.travel || 0, items: items,
+        missing: sets || !st.plan ? null : st.plan.rest
+      });
+      save('dieter_rohanf_q', q.slice(-100));
+      document.dispatchEvent(new CustomEvent('dieter:rohstoffe'));
+    } catch (e) { dbg('Dieter:', e); }
   }
 
   function bind(st) {

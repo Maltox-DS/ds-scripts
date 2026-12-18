@@ -17,7 +17,7 @@ javascript:(function(){
     };
 
     function randomDelay(){
-        return Math.floor(250 + Math.random() * 84);
+        return Math.floor(210 + Math.random() * 16);
     }
 
     function remainingRows(){

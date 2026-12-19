@@ -1,5 +1,5 @@
 /*
- * Rohstoffe anfordern by Maltox – Buttons im Hauptgebäude und Adelshof (Version 1.14)
+ * Rohstoffe anfordern by Maltox – Buttons im Hauptgebäude und Adelshof (Version 1.15)
  * Wird vom Tampermonkey-Loader rohstoffeAnfordern.user.js geladen:
  *   https://cdn.jsdelivr.net/gh/Maltox-DS/ds-scripts@main/rohstoffeAnfordernButtons.js
  * Oder über die Schnellleiste (auch am Handy) – auf jeder Seite, öffnet dann ein Auswahlfenster:
@@ -25,6 +25,9 @@
   var gd = w.game_data;
   var screen = gd.screen;
 
+  var BNAME = { main: 'Hauptgebäude', barracks: 'Kaserne', stable: 'Stall', garage: 'Werkstatt', church: 'Kirche', church_f: 'Erste Kirche',
+    watchtower: 'Wachturm', snob: 'Adelshof', smith: 'Schmiede', place: 'Versammlungsplatz', statue: 'Statue', market: 'Marktplatz',
+    wood: 'Holzfäller', stone: 'Lehmgrube', iron: 'Eisenmine', farm: 'Bauernhof', storage: 'Speicher', hide: 'Versteck', wall: 'Wall' };
   var RES = ['wood', 'stone', 'iron'];
   var RES_DE = { wood: 'Holz', stone: 'Lehm', iron: 'Eisen' };
   var KEY = 'rohAnf_' + gd.world + '_' + gd.player.id;
@@ -373,15 +376,12 @@
   } else if (screen === 'snob') {
     injectSnob();
   } else {
-    startPicker();                  // über die Schnellleiste auf einer anderen Seite (z. B. am Handy): Auswahl im Fenster
+    setTimeout(startPicker, 0);     // über die Schnellleiste auf einer anderen Seite (z. B. am Handy): Auswahl im Fenster
   }
 
   // =====================================================================
   // Auswahlfenster (Schnellleiste, jede Seite): Gebäude, AG, Münzen oder freie Menge – ohne die Seite zu wechseln
   // =====================================================================
-  var BNAME = { main: 'Hauptgebäude', barracks: 'Kaserne', stable: 'Stall', garage: 'Werkstatt', church: 'Kirche', church_f: 'Erste Kirche',
-    watchtower: 'Wachturm', snob: 'Adelshof', smith: 'Schmiede', place: 'Versammlungsplatz', statue: 'Statue', market: 'Marktplatz',
-    wood: 'Holzfäller', stone: 'Lehmgrube', iron: 'Eisenmine', farm: 'Bauernhof', storage: 'Speicher', hide: 'Versteck', wall: 'Wall' };
   function startPicker() {
     css();
     w.Dialog.show('rohAnf', '<div id="ra"><p class="ra-muted" style="padding:14px">Lade Gebäudedaten …</p></div>');

@@ -25,9 +25,15 @@ javascript:(function(){
     }
 
     function botschutz(doc){
-        if(!doc || !doc.querySelector) return false;
-        return !!doc.querySelector(BOT_SELECTOR);
-    }
+    if(!doc || !doc.querySelector) return false;
+
+    return !!doc.querySelector(
+        '#botprotection_quest, .bot-protection-row'
+    ) || (
+        doc === document &&
+        !!(window.hcaptcha || window.grecaptcha)
+    );
+}
 
     function botProtectionActive(){
         return botschutz(document);

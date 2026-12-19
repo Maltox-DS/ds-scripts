@@ -1,7 +1,9 @@
 /*
- * Rohstoffe anfordern by Maltox – Buttons im Hauptgebäude und Adelshof (Version 1.13)
+ * Rohstoffe anfordern by Maltox – Buttons im Hauptgebäude und Adelshof (Version 1.14)
  * Wird vom Tampermonkey-Loader rohstoffeAnfordern.user.js geladen:
  *   https://cdn.jsdelivr.net/gh/Maltox-DS/ds-scripts@main/rohstoffeAnfordernButtons.js
+ * Oder über die Schnellleiste (auch am Handy) – auf jeder Seite, öffnet dann ein Auswahlfenster:
+ *   javascript:$.getScript('https://cdn.jsdelivr.net/gh/Maltox-DS/ds-scripts@main/rohstoffeAnfordernButtons.js');void 0;
  */
 
 /*
@@ -15,12 +17,13 @@
   var DEBUG = false; // auf true setzen für Diagnose-Ausgaben in der Konsole (F12)
 
   var w = window;
-  if (!w.game_data || !w.jQuery || w.__rohAnfLoaded) return;
+  if (!w.game_data || !w.jQuery) return;
+  // Schon geladen (z. B. Schnellleiste ein zweites Mal angetippt): nur das Auswahlfenster öffnen
+  if (w.__rohAnfLoaded) { if (typeof w.__rohAnfStart === 'function') w.__rohAnfStart(); return; }
   w.__rohAnfLoaded = true;
   var $ = w.jQuery;
   var gd = w.game_data;
   var screen = gd.screen;
-  if (screen !== 'main' && screen !== 'snob') return;
 
   var RES = ['wood', 'stone', 'iron'];
   var RES_DE = { wood: 'Holz', stone: 'Lehm', iron: 'Eisen' };
@@ -362,12 +365,85 @@
 
   function debounce(fn, ms) { var t; return function () { clearTimeout(t); t = setTimeout(fn, ms); }; }
 
+  w.__rohAnfStart = startPicker;
   if (screen === 'main') {
     injectHQ();
     var target = document.getElementById('buildings') || document.getElementById('content_value');
     if (target && w.MutationObserver) new MutationObserver(debounce(injectHQ, 250)).observe(target, { childList: true, subtree: true });
-  } else {
+  } else if (screen === 'snob') {
     injectSnob();
+  } else {
+    startPicker();                  // über die Schnellleiste auf einer anderen Seite (z. B. am Handy): Auswahl im Fenster
+  }
+
+  // =====================================================================
+  // Auswahlfenster (Schnellleiste, jede Seite): Gebäude, AG, Münzen oder freie Menge – ohne die Seite zu wechseln
+  // =====================================================================
+  var BNAME = { main: 'Hauptgebäude', barracks: 'Kaserne', stable: 'Stall', garage: 'Werkstatt', church: 'Kirche', church_f: 'Erste Kirche',
+    watchtower: 'Wachturm', snob: 'Adelshof', smith: 'Schmiede', place: 'Versammlungsplatz', statue: 'Statue', market: 'Marktplatz',
+    wood: 'Holzfäller', stone: 'Lehmgrube', iron: 'Eisenmine', farm: 'Bauernhof', storage: 'Speicher', hide: 'Versteck', wall: 'Wall' };
+  function startPicker() {
+    css();
+    w.Dialog.show('rohAnf', '<div id="ra"><p class="ra-muted" style="padding:14px">Lade Gebäudedaten …</p></div>');
+    $.when(getBuildingInfo(), getCoin()).always(function (binfo, conf) {
+      binfo = binfo || {};
+      conf = conf || { cost: COIN_FALLBACK, isCoin: true };
+      var lv = (gd.village && gd.village.buildings) || {};
+      var ids = Object.keys(BNAME).filter(function (id) { return binfo[id] && (binfo[id].max || 0) > num(lv[id]); });
+      var opts = ids.map(function (id) {
+        return '<option value="' + id + '">' + esc(BNAME[id]) + (lv[id] != null ? ' (jetzt ' + num(lv[id]) + ')' : '') + '</option>';
+      }).join('');
+      var html = '<div id="ra" class="ra-pick"><h3 style="margin:0 0 8px">' + marketImg() + ' Rohstoffe anfordern · ' + esc(gd.village.name || '') + '</h3>' +
+        (ids.length ? '<div class="ra-pk"><b>Gebäude</b><div class="ra-pk-row"><select class="ra-pb">' + opts + '</select>' +
+          ' Stufe <input type="number" class="ra-pfrom" min="1" style="width:46px"> bis <input type="number" class="ra-pto" min="1" style="width:46px"></div>' +
+          '<div class="ra-pk-row"><span class="ra-pcost"></span><a href="#" class="btn ra-pgo" data-k="b">Anfordern</a></div></div>' : '') +
+        '<div class="ra-pk"><b>Adelsgeschlechter</b><div class="ra-pk-row"><input type="number" class="ra-pn" data-k="snob" min="1" value="1" style="width:46px">' +
+          ' <span class="ra-pcost" data-k="snob"></span><a href="#" class="btn ra-pgo" data-k="snob">Anfordern</a></div></div>' +
+        (conf.isCoin ? '<div class="ra-pk"><b>Münzen</b><div class="ra-pk-row"><input type="number" class="ra-pn" data-k="coin" min="1" value="1" style="width:46px">' +
+          ' <span class="ra-pcost" data-k="coin"></span><a href="#" class="btn ra-pgo" data-k="coin">Anfordern</a></div></div>' : '') +
+        '<div class="ra-pk"><a href="#" class="btn ra-pgo" data-k="free">Freie Menge anfordern</a></div>' +
+        '<p class="ra-muted" style="margin:8px 0 0">Die Stufe kommt aus den Spieldaten – läuft gerade ein Ausbau, bitte anpassen.</p></div>';
+      w.Dialog.show('rohAnf', html);
+      var $d = $('#ra');
+      var unitOf = { coin: conf.cost, snob: SNOB_COST };
+      function costHtml(c) { return RES.map(function (r) { return '<span style="margin-right:6px">' + icon(r) + fmt(c[r]) + '</span>'; }).join(''); }
+      function bItem() {
+        var id = $d.find('.ra-pb').val(), bi = binfo[id];
+        if (!bi) return null;
+        var from = Math.max(1, num($d.find('.ra-pfrom').val()) || num(lv[id]) + 1);
+        var to = Math.min(bi.max || 30, Math.max(from, num($d.find('.ra-pto').val()) || from));
+        var it = { label: BNAME[id] + ' Stufe ' + (to !== from ? from + '–' + to : to), name: BNAME[id], bid: id, from: from, to: to, baseCost: levelCost(bi, from) };
+        it.cost = itemCost(it, binfo);
+        return it;
+      }
+      function refresh() {
+        var it = bItem();
+        $d.find('.ra-pk .ra-pcost').first().html(it ? costHtml(it.cost) : '');
+        $d.find('.ra-pn').each(function () {
+          var k = $(this).data('k'), n = Math.max(1, num($(this).val()));
+          $d.find('.ra-pcost[data-k="' + k + '"]').html(costHtml(mul(unitOf[k], n)));
+        });
+      }
+      function setLevels() {
+        var id = $d.find('.ra-pb').val(), nx = num(lv[id]) + 1;
+        $d.find('.ra-pfrom').val(nx); $d.find('.ra-pto').val(nx);
+        refresh();
+      }
+      $d.on('change', '.ra-pb', setLevels);
+      $d.on('input change', 'input', function () {
+        if ($(this).hasClass('ra-pfrom') && num($d.find('.ra-pto').val()) < num($(this).val())) $d.find('.ra-pto').val($(this).val());
+        refresh();
+      });
+      $d.on('click', '.ra-pgo', function (ev) {
+        ev.preventDefault();
+        var k = $(this).data('k');
+        if (k === 'free') return openRequest([]);
+        if (k === 'b') { var it = bItem(); if (it) openRequest([it]); return; }
+        var n = Math.max(1, num($d.find('.ra-pn[data-k="' + k + '"]').val()));
+        openRequest([setItem(k, unitOf[k], n)]);
+      });
+      if (ids.length) setLevels(); else refresh();
+    });
   }
 
   // =====================================================================
@@ -870,6 +946,14 @@
       });
       save('dieter_rohanf_q', q.slice(-100));
       document.dispatchEvent(new CustomEvent('dieter:rohstoffe'));
+      // Am Handy läuft Dieter nicht ständig mit: dann seinen Schnellleisten-Eintrag kurz nachladen, der die Anforderung meldet
+      if (!w.__dieterLive) {
+        var qb = null; try { qb = localStorage.getItem('dsn_qb_url'); } catch (e) { qb = null; }
+        if (qb && /^https:\/\/[^\s'"]+\/q\/[\w-]+\.js$/.test(qb) && !w.__dieterRohLoading) {
+          w.__dieterRohLoading = true; w.__dieterRoh = true;
+          $.getScript(qb).always(function () { w.__dieterRohLoading = false; });
+        }
+      }
     } catch (e) { dbg('Dieter:', e); }
   }
 

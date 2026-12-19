@@ -139,9 +139,26 @@ Ein Klick öffnet das Anforderungsfenster:
 
 Reserve und Händlerkapazität werden gespeichert. Für Diagnose-Ausgaben in der Konsole in `rohstoffeAnfordernButtons.js` `DEBUG = true` setzen.
 
+### Schnellleiste (auch am Handy)
+
+Dasselbe Skript wie oben, nur über die Schnellleiste gestartet:
+
+```
+javascript:$.getScript('https://cdn.jsdelivr.net/gh/Maltox-DS/ds-scripts@main/rohstoffeAnfordernButtons.js');void 0;
+```
+
+- Im **Adelshof**: die Leiste mit Münzen, AG und freier Menge erscheint – die Seite bleibt, wo sie ist.
+- Im **Hauptgebäude**: die Spalte „Anfordern“ erscheint.
+- Auf **jeder anderen Seite** (z. B. Dorfübersicht – am Handy ist die Schnellleiste im Hauptgebäude nicht erreichbar):
+  ein Auswahlfenster für das aktuelle Dorf – Gebäude mit Stufe (aus den Spieldaten, bei laufendem Ausbau anpassen),
+  Adelsgeschlechter, Münzen oder freie Menge. Danach geht es im gewohnten Anforderungsfenster weiter.
+- Wer **Staatsoberhaupt Dieter** nutzt: Jede Anforderung wird dort zum To-do, auch am Handy. Dafür auf dem Handy
+  einmal den Dieter-Eintrag der Schnellleiste angetippt haben – danach meldet das Skript ihn selbst nach.
+
 ### Schnellleisten-Version (alt)
 
 Rechnet im Hauptgebäude und trägt die Mengen auf der Seite „Anfordern“ nur ein – abgeschickt wird mit dem Spiel-Button.
+Springt von anderen Seiten ins Hauptgebäude. Besser die Zeile oben nehmen.
 
 ```
 javascript:$.getScript('https://cdn.jsdelivr.net/gh/Maltox-DS/ds-scripts@main/rohstoffeAnfordern.js');void 0;

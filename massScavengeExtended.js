@@ -528,7 +528,7 @@ var premiumBtnEnabled = false;
         engSave(c);
         var off = engHours(c, 'off'), def = off;   /* eine Rückkehrzeit für Off- und Deff-Dörfer */
         var nh = nightHours();
-        if (nh != null) { off = def = nh; }      /* Nachtmodus überschreibt alle anderen Zeiten */
+        if (nh != null) { off = def = nh; c.prio = true; }   /* Nachtmodus: eigene Zeit und immer „Höhere zuerst“ (nach engSave, das Profil bleibt unverändert) */
         if (!(off > 0) || !(def > 0)) { UI.ErrorMessage('Rückkehrzeit liegt in der Vergangenheit oder ist leer.'); return; }
         window.time = { off: off, def: def };
         window.keepHome = c.keep;
@@ -1025,7 +1025,9 @@ var premiumBtnEnabled = false;
     /* Bot-Schutz des Spiels: steht das Rätsel auf der Seite, wird nichts mehr geschickt */
     var botStop = false;
     var sendErrors = 0; /* Fehler beim Senden in Folge */
-    function botschutz() { return !!document.querySelector('#botprotection_quest, .bot-protection-row'); }
+    function botschutz() {   /* am Handy: Spiel hat das Rätsel (hCaptcha / reCAPTCHA) nachgeladen = „B“-Knopf */
+        return !!document.querySelector('#botprotection_quest, .bot-protection-row') || !!(window.hcaptcha || window.grecaptcha);
+    }
     function botHinweis() { UI.ErrorMessage('Das Spiel stellt gerade ein Bot-Rätsel. Bitte erst lösen – es wurde nichts weiter geschickt.'); }
     window.msSend = function (i, btn) {
         var gr = sendList[i];
@@ -1662,7 +1664,7 @@ var premiumBtnEnabled = false;
             '<div class="ms-card"><h4>Verteilung</h4><div class="ms-in ms-radio">' +
             '<label class="' + (bal ? 'a' : '') + '"><input type="radio" name="msPrio" value="b"' + (bal ? ' checked' : '') + '> <b>Ausgewogen</b><br><span class="ms-hint">gleichmäßig über alle Stufen</span></label>' +
             '<label class="' + (bal ? '' : 'a') + '"><input type="radio" name="msPrio" value="p"' + (bal ? '' : ' checked') + '> <b>Höhere zuerst</b><br><span class="ms-hint">obere Stufen zuerst füllen</span></label>' +
-            '</div></div></div></div>' +
+            '</div><div class="ms-in ms-nightnote"' + (ngt.on ? '' : ' style="display:none"') + '>🌙 Nachtmodus aktiv – es wird immer „Höhere zuerst“ verteilt.</div></div></div></div>' +
             '<div class="ms-f"><button type="button" class="btn btn-confirm-yes" id="msCalc">▶ Berechnen</button>' +
             '<button type="button" class="btn" id="msRunAll" title="Alle Profile nacheinander berechnen, gemeinsame Vorschau">Alle Profile berechnen</button>' +
             '<button type="button" class="btn" id="msOverview" title="Laufende Raubzüge und Restzeiten aller Dörfer anzeigen">Übersicht</button>' +
@@ -1750,7 +1752,7 @@ var premiumBtnEnabled = false;
             var n = loadNight(), nx = nextOccurrence(n.time);
             ui.find('.ms-night').toggleClass('on', n.on).attr('title', n.on && nx ? 'Alle Raubzüge kehren zurück: ' + fmtDate(nx.getTime(), true) : ui.find('.ms-night').attr('title'));
             ui.find('.ms-nightnote').toggle(n.on);
-            ui.find('.ms-rt').css('opacity', n.on ? 0.45 : 1);
+            ui.find('.ms-rt, .ms-radio').css('opacity', n.on ? 0.45 : 1);
         }
         ui.find('#msNightOn, #msNightTime').on('input change', function () {
             saveNight({ on: ui.find('#msNightOn').is(':checked'), time: ui.find('#msNightTime').val() || '08:00' }); nightUi();

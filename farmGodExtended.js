@@ -10,8 +10,13 @@ window.FarmGod = {};
    hält FarmGod sofort an – nichts wird weiter geladen oder geschickt. */
 window.FarmGod.botSel = '#botprotection_quest, .bot-protection-row';
 window.FarmGod.botStop = false;
+/* Am Handy zeichnet die App nur einen „B“-Knopf. Erkennbar ist der Bot-Schutz dort daran,
+   dass das Spiel das Rätsel (hCaptcha / reCAPTCHA) nachgeladen hat. */
+window.FarmGod.botCaptcha = function () {
+  return !!(window.hcaptcha || window.grecaptcha);
+};
 window.FarmGod.botNow = function () {
-  return !!document.querySelector(window.FarmGod.botSel);
+  return !!document.querySelector(window.FarmGod.botSel) || window.FarmGod.botCaptcha();
 };
 window.FarmGod.botIn = function ($html) {
   try {

@@ -152,8 +152,8 @@ javascript:$.getScript('https://cdn.jsdelivr.net/gh/Maltox-DS/ds-scripts@main/ro
 - Auf **jeder anderen Seite** (z. B. Dorfübersicht – am Handy ist die Schnellleiste im Hauptgebäude nicht erreichbar):
   ein Auswahlfenster für das aktuelle Dorf – Gebäude mit Stufe (aus den Spieldaten, bei laufendem Ausbau anpassen),
   Adelsgeschlechter, Münzen oder freie Menge. Danach geht es im gewohnten Anforderungsfenster weiter.
-- Wer **Staatsoberhaupt Dieter** nutzt: Jede Anforderung wird dort zum To-do, auch am Handy. Dafür auf dem Handy
-  einmal den Dieter-Eintrag der Schnellleiste angetippt haben – danach meldet das Skript ihn selbst nach.
+- Wer **Sentinel** nutzt: Jede Anforderung wird dort zum To-do, auch am Handy. Dafür auf dem Handy
+  einmal den Sentinel-Eintrag der Schnellleiste angetippt haben – danach meldet das Skript ihn selbst nach.
 
 ### Schnellleisten-Version (alt)
 

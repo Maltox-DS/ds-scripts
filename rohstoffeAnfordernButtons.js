@@ -917,16 +917,16 @@
         p.sent = true;
         st.busy = false;
         msg('SuccessMessage', 'Angefordert aus ' + p.name + ': ' + fmt(p.res.wood) + ' / ' + fmt(p.res.stone) + ' / ' + fmt(p.res.iron));
-        toDieter(st, p);
+        toSentinel(st, p);
         update(st);
       },
       function () { st.busy = false; update(st); }
     );
   }
 
-  // Staatsoberhaupt Dieter (falls installiert) macht aus den Anforderungen eines Plans ein To-do und erinnert, wenn alles da ist.
+  // Sentinel (falls installiert) macht aus den Anforderungen eines Plans ein To-do und erinnert, wenn alles da ist.
   // Hier passiert nur: Eintrag in den Browser-Speicher + Ereignis auf der Seite. Keine Anfrage an DS, nichts an fremde Server.
-  function toDieter(st, p) {
+  function toSentinel(st, p) {
     try {
       st.planId = st.planId || Date.now().toString(36);
       var t = serverNow(); if (t < 1e12) t *= 1000;
@@ -946,7 +946,7 @@
       });
       save('dieter_rohanf_q', q.slice(-100));
       document.dispatchEvent(new CustomEvent('dieter:rohstoffe'));
-      // Am Handy läuft Dieter nicht ständig mit: dann seinen Schnellleisten-Eintrag kurz nachladen, der die Anforderung meldet
+      // Am Handy läuft Sentinel nicht ständig mit: dann seinen Schnellleisten-Eintrag kurz nachladen, der die Anforderung meldet
       if (!w.__dieterLive) {
         var qb = null; try { qb = localStorage.getItem('dsn_qb_url'); } catch (e) { qb = null; }
         if (qb && /^https:\/\/[^\s'"]+\/q\/[\w-]+\.js$/.test(qb) && !w.__dieterRohLoading) {
@@ -954,7 +954,7 @@
           $.getScript(qb).always(function () { w.__dieterRohLoading = false; });
         }
       }
-    } catch (e) { dbg('Dieter:', e); }
+    } catch (e) { dbg('Sentinel:', e); }
   }
 
   function bind(st) {

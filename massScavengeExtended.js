@@ -999,18 +999,18 @@ var premiumBtnEnabled = false;
         if (sentCount >= sendList.length) {
             lastPreview = null;
             setTimeout(function () { closeAll(); UI.SuccessMessage('Raubzüge abgeschickt.'); }, 700);
-            setTimeout(dieterNachRaubzug, 1000);
+            setTimeout(sentinelNachRaubzug, 1000);
         }
     }
-    /* Hauptkommissar Dieter (falls vorhanden) nach dem Abschicken Bescheid geben.
-       Ohne Dieter passiert hier nichts. Mit Dieter am PC (Tampermonkey) wird nur ein Ereignis ausgelöst;
-       in der App wird Dieters Schnellleisten-Skript geladen, dessen Adresse Dieter selbst im Browser hinterlegt hat. */
-    function dieterNachRaubzug() {
+    /* Sentinel (falls vorhanden) nach dem Abschicken Bescheid geben.
+       Ohne Sentinel passiert hier nichts. Mit Sentinel am PC (Tampermonkey) wird nur ein Ereignis ausgelöst;
+       in der App wird Sentinels Schnellleisten-Skript geladen, dessen Adresse Sentinel selbst im Browser hinterlegt hat. */
+    function sentinelNachRaubzug() {
         try {
             if (window.__hkDieterPc) { document.dispatchEvent(new CustomEvent('dieter:aktualisieren')); return; }
             var url = localStorage.getItem('dsn_qb_url');
             if (url && /^https:\/\//.test(url)) { window.__dieterAuto = true; $.getScript(url); }
-        } catch (e) { /* Dieter ist optional */ }
+        } catch (e) { /* Sentinel ist optional */ }
     }
     /* Mindestens 200 ms zwischen zwei Sende-Anfragen (höchstens 5 pro Sekunde, wie im Original) */
     var SEND_GAP = 210, lastSend = 0, sendQueue = Promise.resolve();

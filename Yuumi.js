@@ -65,9 +65,9 @@ javascript:(function(){
         if(!running) return;
         stop();
         showModal('Auto-Enter gestoppt.', 'stopped');
-        // Wurde schon mindestens ein Farmzug geschickt, Dieter ebenfalls Bescheid geben
+        // Wurde schon mindestens ein Farmzug geschickt, Sentinel ebenfalls Bescheid geben
         if(remainingRows() < startRows){
-            setTimeout(dieterNachFarmen, 300);
+            setTimeout(sentinelNachFarmen, 300);
         }
     }
 
@@ -109,7 +109,7 @@ javascript:(function(){
                     'Keine Farm-Einträge mehr.<br>Auto-Enter automatisch beendet.',
                     'stopped'
                 );
-                setTimeout(dieterNachFarmen, 300);
+                setTimeout(sentinelNachFarmen, 300);
                 return;
             }
 
@@ -128,16 +128,16 @@ javascript:(function(){
         timer = setTimeout(pressEnter, randomDelay());
     }
 
-    /* Hauptkommissar Dieter (falls vorhanden) nach dem Farmen Bescheid geben.
-       Ohne Dieter passiert hier nichts. Am PC (Tampermonkey) nur ein Ereignis; in der App wird Dieters
-       Schnellleisten-Skript geladen, dessen Adresse Dieter selbst im Browser hinterlegt hat. */
-    function dieterNachFarmen(){
+    /* Sentinel (falls vorhanden) nach dem Farmen Bescheid geben.
+       Ohne Sentinel passiert hier nichts. Am PC (Tampermonkey) nur ein Ereignis; in der App wird Sentinels
+       Schnellleisten-Skript geladen, dessen Adresse Sentinel selbst im Browser hinterlegt hat. */
+    function sentinelNachFarmen(){
         try {
             if(botProtectionActive()) return;
             if(window.__hkDieterPc){ document.dispatchEvent(new CustomEvent('dieter:aktualisieren')); return; }
             var url = localStorage.getItem('dsn_qb_url');
             if(url && /^https:\/\//.test(url)){ window.__dieterAuto = true; $.getScript(url); }
-        } catch(e) { /* Dieter ist optional */ }
+        } catch(e) { /* Sentinel ist optional */ }
     }
 
     function stop(){

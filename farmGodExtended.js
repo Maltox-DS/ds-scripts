@@ -1260,14 +1260,33 @@ window.FarmGod.Main = (function (Library, Translation) {
     // Angriffe aus Dörfern außerhalb der Farmgruppe zählen. Danach erst die Truppen
     // der gewählten Gruppe – so bleibt die zuletzt gesetzte Gruppe die Farmgruppe
     // und das Zurücksetzen braucht keine zusätzliche Anfrage.
-    let commandsLoaded = lib.processAllPages(
-      TribalWars.buildURL('GET', 'overview_villages', {
-        mode: 'commands',
-        type: 'attack',
-        group: 0,
-      }),
-      commandsProcessor
-    );
+    // [Maltox] Wer Sentinel nutzt, bekommt die laufenden Angriffe von dort (eigener Server, nicht das Spiel) –
+    // aber nur, wenn Sentinel sie NACH dem letzten Farmen gelesen hat. Sonst, und ohne Sentinel, wie immer
+    // die Befehlsübersicht laden.
+    const tStart = Date.now();
+    const timing = { cmds: null };
+    let cmdSrc = 'spiel';
+    let cmdWhy = '';
+    let commandsLoaded = sentinelCommands(data)
+      .then((res) => {
+        if (res.ok) {
+          cmdSrc = 'sentinel';
+          return data;
+        }
+        cmdWhy = res.why;
+        return lib.processAllPages(
+          TribalWars.buildURL('GET', 'overview_villages', {
+            mode: 'commands',
+            type: 'attack',
+            group: 0,
+          }),
+          commandsProcessor
+        );
+      })
+      .then((d) => {
+        timing.cmds = ((Date.now() - tStart) / 1000).toFixed(1);
+        return d;
+      });
     return Promise.all([
       commandsLoaded.then(() =>
         lib.processAllPages(
@@ -1292,8 +1311,47 @@ window.FarmGod.Main = (function (Library, Translation) {
       .then(filterFarms)
       .then(() => restorePreviousGroup(group))
       .then(() => {
+        // [Maltox] Wie lange das Laden gedauert hat – Sentinel nimmt es in seinen Zeitbericht auf
+        try {
+          localStorage.setItem('fg_timing', JSON.stringify({
+            ts: Date.now(), src: cmdSrc, why: cmdWhy, cmds: timing.cmds,
+            total: ((Date.now() - tStart) / 1000).toFixed(1),
+          }));
+        } catch (e) {}
+        console.log('FarmGod Extended: Befehle ' + (cmdSrc === 'sentinel' ? 'von Sentinel' : 'vom Spiel' + (cmdWhy ? ' (' + cmdWhy + ')' : '')) +
+          ' in ' + timing.cmds + ' s, Daten gesamt ' + ((Date.now() - tStart) / 1000).toFixed(1) + ' s');
         return data;
       });
+  };
+
+  // [Maltox] Laufende Angriffe von Sentinel holen (nur wenn Sentinel auf diesem Gerät eingerichtet ist).
+  // Antwort: { ok: true } wenn übernommen, sonst { ok: false, why } – dann lädt FarmGod selbst.
+  const sentinelCommands = function (data) {
+    let url = null;
+    try {
+      url = localStorage.getItem('sentinel_fg_url');
+    } catch (e) {}
+    if (!url || typeof fetch !== 'function') return Promise.resolve({ ok: false, why: '' });
+    const timeout = new Promise((res) => setTimeout(() => res(null), 5000));
+    const ask = fetch(url, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null);
+    return Promise.race([ask, timeout]).then((j) => {
+      if (!j) return { ok: false, why: 'Sentinel nicht erreichbar' };
+      if (!j.ok || j.world !== game_data.world) return { ok: false, why: 'Sentinel: andere Welt' };
+      if (!j.fresh) return { ok: false, why: 'Sentinel: ' + (j.reason || 'Liste veraltet') };
+      (j.a || []).forEach((x) => {
+        const coord = x[0];
+        if (!data.commands.hasOwnProperty(coord)) data.commands[coord] = [];
+        data.commands[coord].push(x[1]);
+        if (j.units) {
+          if (!data.commandUnits.hasOwnProperty(coord)) data.commandUnits[coord] = [];
+          data.commandUnits[coord].push(x[2] || {});
+        }
+      });
+      data.commandUnitsParsed = !!j.units;
+      return { ok: true };
+    });
   };
 
   // [Maltox] Das Laden der Truppenübersicht mit einer Gruppe stellt im Spiel die

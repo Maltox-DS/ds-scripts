@@ -1332,12 +1332,14 @@ window.FarmGod.Main = (function (Library, Translation) {
       url = localStorage.getItem('sentinel_fg_url');
     } catch (e) {}
     if (!url || typeof fetch !== 'function') return Promise.resolve({ ok: false, why: '' });
-    const timeout = new Promise((res) => setTimeout(() => res(null), 5000));
+    const timeout = new Promise((res) => setTimeout(() => res({ _why: 'Sentinel antwortet nicht (5 s)' }), 5000));
     const ask = fetch(url, { cache: 'no-store' })
-      .then((r) => (r.ok ? r.json() : null))
-      .catch(() => null);
+      .then((r) => (r.ok ? r.json() : {
+        _why: r.status === 403 ? 'Sentinel: Schlüssel veraltet – einmal Sentinel antippen/Seite neu laden' : 'Sentinel antwortet ' + r.status,
+      }))
+      .catch(() => ({ _why: 'Sentinel nicht erreichbar' }));
     return Promise.race([ask, timeout]).then((j) => {
-      if (!j) return { ok: false, why: 'Sentinel nicht erreichbar' };
+      if (!j || j._why) return { ok: false, why: (j && j._why) || 'Sentinel nicht erreichbar' };
       if (!j.ok || j.world !== game_data.world) return { ok: false, why: 'Sentinel: andere Welt' };
       if (!j.fresh) return { ok: false, why: 'Sentinel: ' + (j.reason || 'Liste veraltet') };
       (j.a || []).forEach((x) => {

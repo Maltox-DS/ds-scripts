@@ -1553,6 +1553,49 @@ window.FarmGod.Main = (function (Library, Translation) {
     return plan;
   };
 
+  // [Maltox] Abgeschickte Farmzüge an Sentinel melden – nur wenn Sentinel auf diesem Gerät eingerichtet ist.
+  // Das Spiel zeigt höchstens 1.000 Befehle auf einmal; mit diesen Meldungen kennt Sentinel auch den Rest.
+  // Geht nur an den eigenen Sentinel-Server, nie ans Spiel. Gesammelt und alle paar Sekunden gebündelt.
+  let sentQueue = [];
+  let sentTimer = null;
+  const sentUrl = function () {
+    try {
+      const u = localStorage.getItem('sentinel_fg_url');
+      return u ? u.replace('/api/fg_cmds', '/api/fg_sent') : null;
+    } catch (e) {
+      return null;
+    }
+  };
+  const flushSent = function () {
+    clearTimeout(sentTimer);
+    const url = sentUrl();
+    if (!url || !sentQueue.length || typeof fetch !== 'function') return;
+    const batch = sentQueue.splice(0, 1000);     // keepalive erlaubt nur kleine Pakete
+    if (sentQueue.length) sentTimer = setTimeout(flushSent, 1000);
+    // text/plain: ohne Vorab-Anfrage (CORS), keepalive: kommt auch an, wenn die Seite gerade wechselt
+    fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain' },
+      body: JSON.stringify({ world: game_data.world, a: batch }),
+      keepalive: true,
+    })
+      .then((r) => {
+        if (!r.ok) throw new Error(r.status);
+      })
+      .catch(() => {
+        sentQueue = batch.concat(sentQueue).slice(-5000);
+        clearTimeout(sentTimer);
+        sentTimer = setTimeout(flushSent, 15000);
+      });
+  };
+  const reportSent = function (coord, arrival) {
+    if (!sentUrl()) return;
+    sentQueue.push([coord, arrival]);
+    clearTimeout(sentTimer);
+    sentTimer = setTimeout(flushSent, sentQueue.length >= 50 ? 0 : 3000);
+  };
+  window.addEventListener('pagehide', flushSent);
+
   const sendFarm = function ($this) {
     // [Maltox] Vor jedem einzelnen Abschicken prüfen
     if (window.FarmGod.botStop || window.FarmGod.botNow()) {
@@ -1605,6 +1648,7 @@ window.FarmGod.Main = (function (Library, Translation) {
           if (coord) {
             if (!liveArrivals[coord]) liveArrivals[coord] = [];
             liveArrivals[coord].push(arriveNow);
+            reportSent(coord, arriveNow);
           }
           UI.SuccessMessage(r.success);
           $pb.data('current', $pb.data('current') + 1);

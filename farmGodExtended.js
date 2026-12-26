@@ -12,8 +12,14 @@ window.FarmGod.botSel = '#botprotection_quest, .bot-protection-row';
 window.FarmGod.botStop = false;
 /* Am Handy zeichnet die App nur einen „B“-Knopf. Erkennbar ist der Bot-Schutz dort daran,
    dass das Spiel das Rätsel (hCaptcha / reCAPTCHA) nachgeladen hat. */
+/* [Maltox] Nur werten, wenn das Rätsel NACH dem Start von FarmGod nachgeladen wurde oder ein
+   Rätsel-Fenster auf der Seite steht. War hCaptcha schon beim Start geladen (z. B. von einem
+   bereits gelösten Rätsel, die Bibliothek bleibt bis zum Neuladen), blockiert das nicht mehr. */
+window.FarmGod.captchaAtStart = !!(window.hcaptcha || window.grecaptcha);
 window.FarmGod.botCaptcha = function () {
-  return !!(window.hcaptcha || window.grecaptcha);
+  const lib = !!(window.hcaptcha || window.grecaptcha);
+  if (lib && !window.FarmGod.captchaAtStart) return true;
+  return !!document.querySelector('iframe[src*="hcaptcha"], iframe[src*="recaptcha"]');
 };
 window.FarmGod.botNow = function () {
   return !!document.querySelector(window.FarmGod.botSel) || window.FarmGod.botCaptcha();
@@ -592,6 +598,17 @@ window.FarmGod.Main = (function (Library, Translation) {
                 $('#FarmGodProgessbar')
                   .data('current', 0)
                   .data('max', plan.counter);
+              }).catch((err) => {
+                // [Maltox] Nicht mehr endlos laden: Grund anzeigen
+                console.error('FarmGod Extended:', err);
+                let why = (err && err.message) || String(err || 'unbekannt');
+                if (/Bot-Schutz/.test(why)) why = 'Bot-Schutz erkannt (Rätsel). Falls keins offen ist: Seite neu laden und FarmGod neu starten.';
+                $('.optionsContent').html(
+                  '<div class="info_box" style="text-align:left;"><b>FarmGod konnte nicht laden:</b><br>' +
+                    $('<div>').text(why).html() +
+                    '</div>'
+                );
+                UI.ErrorMessage('FarmGod konnte nicht laden: ' + why, 8000);
               });
             });
 

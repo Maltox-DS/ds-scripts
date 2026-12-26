@@ -1107,12 +1107,12 @@ window.FarmGod.Main = (function (Library, Translation) {
             let $el = $(el);
 
             return (data.farms.templates[
-              $el
+              (($el
                 .prev('tr')
                 .find('a.farm_icon')
                 .first()
-                .attr('class')
-                .match(/farm_icon_(.*)\s/)[1]
+                .attr('class') || '')
+                .match(/farm_icon_([a-z])\b/) || [0, 'x'])[1]
             ] = {
               id: $el
                 .find(
@@ -1168,22 +1168,24 @@ window.FarmGod.Main = (function (Library, Translation) {
         .map((i, el) => {
           let $el = $(el);
 
-          return (data.farms.farms[
-            $el
-              .find('a[href*="screen=report&mode=all&view="]')
-              .first()
-              .text()
-              .toCoord()
-          ] = {
+          // [Maltox] Zeilen ohne Bericht-Link oder ohne farbigen Punkt (z. B. Bericht gelöscht)
+          // nicht mehr abstürzen lassen: Koordinate notfalls aus der Zeile, Farbe dann unbekannt
+          let coord =
+            $el.find('a[href*="screen=report&mode=all&view="]').first().text().toCoord() ||
+            $el.text().toCoord();
+          if (!coord) return;
+          let dot = ($el.find('img[src*="graphic/dots/"]').attr('src') || '').match(
+            /dots\/(green|yellow|red|blue|red_blue)/
+          );
+
+          let entry = (data.farms.farms[coord] = {
             id: $el.attr('id').split('_')[1].toNumber(),
-            color: $el
-              .find('img[src*="graphic/dots/"]')
-              .attr('src')
-              .match(/dots\/(green|yellow|red|blue|red_blue)/)[1],
             max_loot: $el.find('img[src*="max_loot/1"]').length > 0,
             // [Malte] Zeitpunkt des letzten Berichts (= letzte Ankunft) in Sekunden
             last_report: getLastReportTime($el),
           });
+          if (dot) entry.color = dot[1];
+          return entry;
         });
 
       return data;

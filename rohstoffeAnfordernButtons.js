@@ -1,5 +1,5 @@
 /*
- * Rohstoffe anfordern by Maltox – Buttons im Hauptgebäude und Adelshof (Version 1.15)
+ * Rohstoffe anfordern by Maltox – Buttons im Hauptgebäude und Adelshof (Version 1.16)
  * Wird vom Tampermonkey-Loader rohstoffeAnfordern.user.js geladen:
  *   https://cdn.jsdelivr.net/gh/Maltox-DS/ds-scripts@main/rohstoffeAnfordernButtons.js
  * Oder über die Schnellleiste (auch am Handy) – auf jeder Seite, öffnet dann ein Auswahlfenster:
@@ -208,12 +208,15 @@
       '#ra .ra-res.stock{color:#8a7a58}',
       '#ra .ra-res.plan{font-weight:bold}',
       '#ra .ra-mer{text-align:right;color:#5b4520}',
-      '#ra .ra-act{text-align:right}',
-      '#ra .ra-why{font-size:10px;line-height:1.2;display:inline-block;max-width:92px}',
-      '#ra .ra-ok{color:#2e7d1a;font-weight:bold}',
+      '#ra .ra-act{height:24px;display:flex;align-items:center;justify-content:flex-end;white-space:nowrap;overflow:hidden}',
+      '#ra .ra-why{font-size:10px;line-height:1.2;display:inline-block;max-width:92px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+      '#ra .ra-ok{color:#2e7d1a;font-weight:bold;white-space:nowrap}',
+      '#ra .ra-act .ra-ok{display:inline-block;width:80px;text-align:center;font-size:11px}',
       '#ra .ra-warn{color:#a01800;padding:4px 10px 8px}',
-      '#ra .ra-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:4px 0 0}',
-      '#ra .ra-foot .btn{font-size:13px;padding:5px 14px}'
+      '#ra .ra-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:4px 0 0;height:32px}',
+      '#ra .ra-foot .ra-muted{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+      '#ra .ra-foot .btn{flex:0 0 auto;width:190px;height:26px;line-height:16px;box-sizing:border-box;text-align:center;font-size:13px;padding:5px 0;overflow:hidden}',
+      '#ra .ra-foot .btn.ra-done{opacity:.6;cursor:default;pointer-events:none}'
     ].join('\n');
     document.head.appendChild(st);
   }
@@ -878,7 +881,7 @@
       var on = st.sel.indexOf(s.id) >= 0, pl = planFor(st, s.id);
       var cls = 'ra-row' + (on ? ' on' : '') + (pl && pl.p.sent ? ' sent' : '');
       var act = '';
-      if (pl) act = pl.p.sent ? '<span class="ra-ok">✓ angefordert</span>' : '<a href="#" class="btn ra_send" data-i="' + pl.i + '">Anfordern</a>';
+      if (pl) act = pl.p.sent ? '<span class="ra-ok" title="angefordert">✓ erledigt</span>' : '<a href="#" class="btn ra_send" data-i="' + pl.i + '">Anfordern</a>';
       else if (on) act = '<span class="ra-muted ra-why">' + esc((st.plan && st.plan.why && st.plan.why[s.id]) || 'nicht nötig') + '</span>';
       return '<div class="' + cls + '">' +
         '<input type="checkbox" class="ra_src" value="' + s.id + '"' + (on ? ' checked' : '') + (st.locked ? ' disabled' : '') + '>' +
@@ -897,9 +900,11 @@
     if (!st.plan || !st.plan.plan.length) { $f.html('<span class="ra-muted">' + (st.items.length ? 'Lieferdörfer auswählen.' : '') + '</span>'); return; }
     var all = st.plan.plan.length, done = st.plan.plan.filter(function (p) { return p.sent; }).length;
     var last = Math.max.apply(null, st.plan.plan.map(function (p) { return p.travel || 0; }));
-    $f.html('<span class="ra-muted">' + (st.locked ? 'Plan gesperrt – für einen neuen Plan Fenster neu öffnen. ' : 'Ein Klick = eine Anforderung. ') + done + ' von ' + all + ' angefordert' +
-      (total(st.plan.rest) <= 0 ? ' · alles da um ca. <b>' + arrival(last) + '</b>' : '') + '</span>' +
-      (done < all ? '<a href="#" class="btn btn-confirm-yes" id="ra_next">Nächstes anfordern</a>' : '<span class="ra-ok">Alles angefordert ✓</span>'));
+    var info = done + ' von ' + all + ' angefordert' + (total(st.plan.rest) <= 0 ? ' · alles da um ca. <b>' + arrival(last) + '</b>' : '') +
+      (st.locked ? ' · Plan gesperrt (für neuen Plan Fenster neu öffnen)' : ' · ein Klick = eine Anforderung');
+    $f.html('<span class="ra-muted" title="' + esc(info.replace(/<[^>]+>/g, '')) + '">' + info + '</span>' +
+      (done < all ? '<a href="#" class="btn btn-confirm-yes" id="ra_next">Nächstes anfordern (' + (done + 1) + '/' + all + ')</a>'
+                  : '<a href="#" class="btn btn-confirm-yes ra-done">Alles angefordert ✓</a>'));
   }
 
   function send(st, i) {

@@ -1,5 +1,5 @@
 /*
- * Rohstoffe anfordern by Maltox – Buttons im Hauptgebäude und Adelshof (Version 1.16)
+ * Rohstoffe anfordern by Maltox – Buttons im Hauptgebäude und Adelshof (Version 1.17)
  * Wird vom Tampermonkey-Loader rohstoffeAnfordern.user.js geladen:
  *   https://cdn.jsdelivr.net/gh/Maltox-DS/ds-scripts@main/rohstoffeAnfordernButtons.js
  * Oder über die Schnellleiste (auch am Handy) – auf jeder Seite, öffnet dann ein Auswahlfenster:
@@ -213,6 +213,15 @@
       '#ra .ra-ok{color:#2e7d1a;font-weight:bold;white-space:nowrap}',
       '#ra .ra-act .ra-ok{display:inline-block;width:80px;text-align:center;font-size:11px}',
       '#ra .ra-warn{color:#a01800;padding:4px 10px 8px}',
+      '@media (max-width: 640px){',
+      ' #ra{width:auto;max-width:100%}',
+      ' #ra .ra-row{grid-template-columns:22px 1fr auto;grid-template-areas:"c n a" "c r m";row-gap:2px}',
+      ' #ra .ra-row > input{grid-area:c} #ra .ra-row .ra-name{grid-area:n} #ra .ra-row .ra-res{grid-area:r;flex-wrap:wrap;gap:6px}',
+      ' #ra .ra-row .ra-mer{grid-area:m;align-self:end} #ra .ra-row .ra-act{grid-area:a}',
+      ' #ra .ra-list{max-height:50vh}',
+      ' #ra .ra-sum{gap:12px;font-size:14px;flex-wrap:wrap}',
+      ' #ra .ra-foot .btn{width:160px}',
+      '}',
       '#ra .ra-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:4px 0 0;height:32px}',
       '#ra .ra-foot .ra-muted{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
       '#ra .ra-foot .btn{flex:0 0 auto;width:190px;height:26px;line-height:16px;box-sizing:border-box;text-align:center;font-size:13px;padding:5px 0;overflow:hidden}',
@@ -495,7 +504,7 @@
   // Seite Marktplatz → Anfordern: "Eingehende Rohstoffe" und Laufzeit je Dorf
   function loadCallPage() {
     return $.get(gd.link_base_pure + 'market&mode=call').then(function (html) {
-      var $d = dom(html), out = { inc: null, travel: {} };
+      var $d = dom(html), out = { inc: null, travel: {}, villages: [] };
       var $head = $d.find('th, td, h3, h4').filter(function () { return /Eingehende Rohstoffe/i.test($.trim($(this).text())) && $(this).children().length === 0; }).first();
       if ($head.length) {
         var $t = $head.closest('table'), inc = {}, found = 0;
@@ -513,9 +522,45 @@
         var mc = $c.eq(0).text().match(/(\d{1,3})\|(\d{1,3})/), mt = $c.eq(1).text().match(/(\d+):(\d{2}):(\d{2})/);
         if (mc && mt) out.travel[num(mc[1]) + '|' + num(mc[2])] = num(mt[1]) * 3600 + num(mt[2]) * 60 + num(mt[3]);
       });
+      // Dörfer aus der Anfordern-Tabelle (Name/Koordinaten, Laufzeit, Rohstoffe, Händler)
+      var me = { x: num(gd.village.x), y: num(gd.village.y) }, seen = {};
+      $d.find('tr').each(function () {
+        var $r = $(this), $c = $r.children('td');
+        if ($c.length < 4) return;
+        var txt = $r.text(), mc = null, ci = -1;
+        $c.each(function (k) { var m = $(this).text().match(/(\d{1,3})\|(\d{1,3})/); if (m && ci < 0) { mc = m; ci = k; } });
+        var mt = txt.match(/(\d+):(\d{2}):(\d{2})/), mm = null;
+        $c.each(function () { var t = $.trim($(this).text()); var m = t.match(/^(\d+)\s*\/\s*(\d+)$/); if (m) mm = m; });
+        if (!mc || !mt || !mm) return;
+        var id = '';
+        var $in = $r.find('input[name^="resource["]').first();
+        if ($in.length) id = ($in.attr('name').match(/resource\[(\d+)\]/) || [])[1] || '';
+        if (!id) { var $a = $r.find('a[href*="village="], a[href*="id="]').first(); if ($a.length) id = (($a.attr('href') || '').match(/(?:village|id)=(\d+)/) || [])[1] || ''; }
+        if (!id) { var dv = $r.find('[data-id]').first().attr('data-id'); if (dv) id = String(dv); }
+        if (!id || seen[id] || id === String(gd.village.id)) return;
+        var x = num(mc[1]), y = num(mc[2]);
+        if (x === me.x && y === me.y) return;
+        // Rohstoffe: Zelle mit dem jeweiligen Symbol, sonst die drei Zahlenzellen nach der Laufzeit
+        var res = {}, ok = 0, ti = -1;
+        $c.each(function (k) { if (/(\d+):(\d{2}):(\d{2})/.test($(this).text()) && ti < 0) ti = k; });
+        RES.forEach(function (r, k) {
+          var $cell = $c.filter(function () { return $(this).find('.' + r + ', .icon.' + r).length > 0; }).first();
+          if (!$cell.length && ti >= 0) $cell = $c.eq(ti + 1 + k);
+          var $i = $cell.find('input').first();
+          var v = $i.length ? ($i.attr('data-max') || $i.attr('max') || $i.attr('placeholder') || '') : '';
+          v = v !== '' ? num(v) : num($cell.clone().find('input').remove().end().text());
+          if ($cell.length) ok++;
+          res[r] = v;
+        });
+        if (ok < 3) return;
+        seen[id] = true;
+        var name = $.trim($c.eq(ci).text()).replace(/\s+/g, ' ').replace(/\s*\(\d{1,3}\|\d{1,3}\)\s*K\d+\s*$/, '');
+        out.villages.push({ id: id, name: name, coord: x + '|' + y, dist: Math.hypot(x - me.x, y - me.y), res: res,
+          merchants: num(mm[1]), merchantsTotal: num(mm[2]) });
+      });
       dbg('Anfordern-Seite:', out);
       return out;
-    }, function () { return $.Deferred().resolve({ inc: null, travel: {} }).promise(); });
+    }, function () { return $.Deferred().resolve({ inc: null, travel: {}, villages: [] }).promise(); });
   }
 
   function serverNow() {
@@ -767,7 +812,9 @@
     css();
     var st = { items: items.slice(), incoming: zero(), incomingAuto: false, sources: [], sel: [], plan: null, locked: false, busy: false, binfo: null };
     w.Dialog.show('rohAnf', '<div id="ra"><p class="ra-muted" style="padding:14px">Lade Dörfer, Laufzeiten und eingehende Rohstoffe …</p></div>');
-    $.when(loadSources(), loadCallPage(), getBuildingInfo(), getCoin()).done(function (sources, call, binfo, conf) {
+    var srcP = loadSources().then(null, function () { return $.Deferred().resolve([]).promise(); });
+    $.when(srcP, loadCallPage(), getBuildingInfo(), getCoin()).done(function (sources, call, binfo, conf) {
+      if ((!sources || !sources.length) && call && call.villages && call.villages.length) { sources = call.villages; st.srcFallback = true; }
       st.binfo = binfo;
       var speed = (conf && conf.speed) || 1;
       st.sources = (sources || []).map(function (s) {
@@ -891,7 +938,7 @@
         (pl ? resLine(pl.p.res, 'plan') : resLine(s.res, 'stock')) +
         '<div class="ra-mer" title="' + (pl ? 'benötigte Händler (von ' + s.merchants + ' freien)' + (pl.p.equiv ? ' – entspricht ' + dez(pl.p.equiv) + ' ' + KIND[st.items[0].kind][1] : '') : 'freie Händler') + '">' + (pl ? pl.p.merchants + ' H.' : s.merchants + ' frei') + '</div>' +
         '<div class="ra-act">' + act + '</div></div>';
-    }).join('') : '<p class="ra-muted" style="padding:8px">Keine weiteren Dörfer gefunden.</p>');
+    }).join('') : '<p class="ra-warn" style="padding:8px">Keine Lieferdörfer gefunden – weder in der Produktionsübersicht noch auf der Seite Marktplatz → Anfordern. Bitte einen Screenshot dieser Seite schicken.</p>');
     renderFoot(st);
   }
 

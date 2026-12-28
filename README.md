@@ -137,7 +137,7 @@ Ein Klick öffnet das Anforderungsfenster:
 4. **Anfordern** – pro Lieferdorf ein Klick („Anfordern“ in der Zeile oder „Nächstes anfordern“).
    Nach der ersten Anforderung ist der Plan gesperrt, damit nichts doppelt angefordert wird.
 
-Reserve und Händlerkapazität werden gespeichert. Für Diagnose-Ausgaben in der Konsole in `rohstoffeAnfordernButtons.js` `DEBUG = true` setzen.
+Funktioniert auch in der Handy-Ansicht (Dörfer kommen dann von der Seite Marktplatz → Anfordern). Reserve und Händlerkapazität werden gespeichert. Für Diagnose-Ausgaben in der Konsole in `rohstoffeAnfordernButtons.js` `DEBUG = true` setzen.
 
 ### Schnellleiste (auch am Handy)
 

@@ -1,0 +1,731 @@
+/*
+ * Raider by Maltox – Massen-Raubzug, komplett eigenständig.
+ *
+ * Einstellungen (Profile, Rückkehrzeiten, Einheiten, Dorfregeln) liegen in Sentinel und gelten für alle Mitspieler
+ * gleichzeitig: Wer etwas ändert, ändert es für alle, offene Fenster übernehmen es sofort.
+ *
+ * Ablauf: Schnellleiste → Raider lädt die Massen-Raubzug-Seiten aller benötigten Dorfgruppen, rechnet für alle Profile
+ * auf einmal und zeigt eine Vorschau. Abgeschickt wird nur per Klick (oder Enter): ein Klick = ein Paket mit höchstens
+ * 50 Dörfern, höchstens 5 Anfragen pro Sekunde. Nichts läuft automatisch.
+ *
+ * Gespräche mit Sentinel gehen nur an den eigenen Server, nie an Die Stämme.
+ */
+(function () {
+    'use strict';
+    var VERSION = '1.0.0';
+    if (window.__raider && window.__raider.open) { window.__raider.open(); return; }
+    if (typeof game_data === 'undefined' || typeof $ === 'undefined') { alert('Raider bitte im Spiel starten.'); return; }
+
+    /* ================= Grundwerte ================= */
+    var UNITS = ['spear', 'sword', 'axe', 'archer', 'light', 'marcher', 'heavy', 'knight'];
+    var CARRY = { spear: 25, sword: 15, axe: 10, archer: 10, light: 80, marcher: 50, heavy: 50, knight: 100 };
+    var UNIT_DE = { spear: 'Speer', sword: 'Schwert', axe: 'Axt', archer: 'Bogen', light: 'LKav', marcher: 'Ber. Bogen', heavy: 'SKav', knight: 'Paladin' };
+    var UNIT_SHORT = { spear: 'Sp', sword: 'Sw', axe: 'Ax', archer: 'Bo', light: 'LK', marcher: 'BB', heavy: 'SK', knight: 'Pa' };
+    var LOOT_FACTOR = [0, 0.10, 0.25, 0.50, 0.75];
+    var STAGE_DE = ['', 'Faule', 'Bescheidene', 'Kluge', 'Große'];
+    var MIN_UNITS = 10;          /* kleinere Trupps lohnen nicht (feste Grundzeit je Zug) */
+    var PACK = 50;               /* Dörfer je Klick – so viele schickt auch das Spiel auf einmal */
+    var GAP = 210;               /* ms zwischen zwei Anfragen (höchstens 5 pro Sekunde) */
+    var POLL = 4000;             /* so oft fragt ein offenes Fenster Sentinel nach Änderungen */
+    var DAY_DE = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+
+    var LINK = (function () { try { return JSON.parse(localStorage.getItem('sentinel_raider') || 'null'); } catch (e) { return null; } })();
+    var worldUnits = (game_data.units || UNITS).filter(function (u) { return UNITS.indexOf(u) >= 0; });
+    if (!worldUnits.length) worldUnits = ['spear', 'sword', 'axe', 'light', 'heavy'];
+
+    /* ================= Hilfen ================= */
+    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
+    function fmt(n) { return Math.round(n).toLocaleString('de-DE'); }
+    function nowMs() {   /* Serveruhr, nur wenn plausibel (manchmal kommt sie in Sekunden) */
+        var d = Date.now();
+        try { if (window.Timing && Timing.getCurrentServerTime) { var t = +Timing.getCurrentServerTime(); if (t > 1e9 && t < 1e11) t *= 1000; if (Math.abs(t - d) < 864e5) return t; } } catch (e) {}
+        return d;
+    }
+    function hm(ms) { var d = new Date(ms); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+    function when(ms) {
+        var d = new Date(ms), t = new Date(nowMs()), tm = new Date(t.getTime() + 864e5);
+        if (d.toDateString() === t.toDateString()) return 'heute ' + hm(ms);
+        if (d.toDateString() === tm.toDateString()) return 'morgen ' + hm(ms);
+        return DAY_DE[(d.getDay() + 6) % 7] + ' ' + hm(ms);
+    }
+    function dur(s) { s = Math.max(0, Math.round(s)); var h = Math.floor(s / 3600), m = Math.round((s - h * 3600) / 60); if (m === 60) { h++; m = 0; } return h + ':' + ('0' + m).slice(-2) + ' h'; }
+    function lsGet(k, d) { try { var v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }
+    function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+    function clone(o) { return JSON.parse(JSON.stringify(o)); }
+    var base = 'game.php?' + (game_data.player && game_data.player.sitter > 0 ? 't=' + game_data.player.id + '&' : '');
+    var origGroup = game_data.group_id != null ? String(game_data.group_id) : null, lastGroup = origGroup;
+
+    /* Anfragen ans Spiel nacheinander, mit Abstand */
+    var lastReq = 0, reqQueue = Promise.resolve();
+    function gameGet(url) {
+        var p = reqQueue.then(function () {
+            return new Promise(function (res, rej) {
+                setTimeout(function () {
+                    lastReq = Date.now();
+                    $.ajax({ url: url, dataType: 'text' }).done(res).fail(function () { rej(new Error('Seite nicht ladbar')); });
+                }, Math.max(0, lastReq + GAP - Date.now()));
+            });
+        });
+        reqQueue = p.catch(function () {});
+        return p;
+    }
+
+    /* ================= Sentinel ================= */
+    var cfg = null, ver = -1, lastInfo = {}, online = false, pollTimer = null, sdata = null;
+    function sHeaders(json) {
+        var h = {};
+        if (json) h['Content-Type'] = 'application/json';
+        if (LINK && LINK.t) h['X-DS-Token'] = LINK.t;
+        try { var n = localStorage.getItem('dsn_player'); if (n) h['X-DS-Player'] = n; } catch (e) {}
+        return h;
+    }
+    function sApi(path, body) {
+        var url = LINK.url.replace(/\/$/, '') + '/api/raider/' + path + (path.indexOf('?') >= 0 ? '&' : '?') + 'k=' + encodeURIComponent(LINK.k);
+        return fetch(url, body ? { method: 'POST', headers: sHeaders(true), body: JSON.stringify(body) } : { headers: sHeaders(false) })
+            .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+    }
+    function takeCfg(d) {
+        if (!d || !d.ok || d.same) return '';
+        var who = (ver >= 0 && d.v !== ver && d.last && d.last.v === d.v && !mine[d.v]) ? d.last.who : '';
+        cfg = d.cfg; ver = d.v; lastInfo = d.last || {};
+        lsSet('raider_cfg', { v: ver, cfg: cfg, ts: Date.now() });
+        return who;
+    }
+    var mine = {};    /* Fassungen, die dieses Fenster selbst erzeugt hat (keine „geändert von“-Meldung) */
+    function sSet(ops) {
+        if (!online) { toast('Sentinel nicht erreichbar – Änderung nicht gespeichert'); return Promise.resolve(); }
+        return sApi('cfg', { ops: ops }).then(function (d) { if (d.v) mine[d.v] = 1; takeCfg(d); if (d.errors) toast(d.errors.join(' · ')); })
+            .catch(function () { toast('Nicht gespeichert – Sentinel nicht erreichbar'); });
+    }
+    function poll() {
+        if (!LINK || !$('#rd').length) return;
+        sApi('cfg?v=' + ver).then(function (d) {
+            setOnline(true);
+            var who = takeCfg(d);
+            if (d && !d.same) {
+                if (who) toast('Geändert von ' + who);
+                if (loadedAt && !sending && needGroups().some(function (g) { return !member[g]; })) loadAll(); else recalc();
+            }
+        }).catch(function () { setOnline(false); });
+    }
+    function setOnline(on) { online = on; $('#rd-live').toggleClass('off', !on).attr('title', on ? 'mit Sentinel verbunden' : 'Sentinel nicht erreichbar'); }
+
+    /* ================= Spieldaten lesen ================= */
+    var params = {};
+    function objAround(txt, at) {
+        var depth = 0, start = -1, i, j;
+        for (i = at; i >= 0; i--) { var ch = txt[i]; if (ch === '}') depth++; else if (ch === '{') { if (depth === 0) { start = i; break; } depth--; } }
+        if (start < 0) return null;
+        var d = 0, inStr = false, bs = false;
+        for (j = start; j < txt.length && j < start + 20000; j++) {
+            var c = txt[j];
+            if (inStr) { if (bs) bs = false; else if (c === '\\') bs = true; else if (c === '"') inStr = false; continue; }
+            if (c === '"') inStr = true; else if (c === '{') d++;
+            else if (c === '}') { d--; if (d === 0) { try { return JSON.parse(txt.slice(start, j + 1)); } catch (e) { return null; } } }
+        }
+        return null;
+    }
+    /* Stufen-Werte (Beutefaktor, Dauer-Formel): jedes Objekt mit "duration_exponent", egal wie tief, auch als escapter Text */
+    function extractParams(html) {
+        var found = [], seen = {};
+        [String(html), String(html).replace(/\\"/g, '"').replace(/\\\\/g, '\\')].forEach(function (txt) {
+            if (found.length >= 4) return;
+            var re = /"duration_exponent"/g, m;
+            while ((m = re.exec(txt)) && found.length < 8) {
+                var o = objAround(txt, m.index);
+                if (!o || o.duration_exponent == null) continue;
+                var key = (o.id || o.option_id || '') + '|' + o.loot_factor + '|' + o.duration_factor;
+                if (seen[key]) continue;
+                seen[key] = 1; found.push(o);
+            }
+        });
+        var n = 0;
+        found.forEach(function (o) {
+            var k = +(o.id || o.option_id || 0);
+            if (!(k >= 1 && k <= 4)) k = ++n; else n = Math.max(n, k);
+            if (k >= 1 && k <= 4 && !params[k]) params[k] = o;
+        });
+        if (params[1]) [2, 3, 4].forEach(function (k) { if (!params[k]) params[k] = $.extend({}, params[1], { loot_factor: LOOT_FACTOR[k], id: k }); });
+    }
+    function P(k) {
+        var o = params[k] || params[1] || {};
+        return { lf: o.loot_factor || LOOT_FACTOR[k], exp: o.duration_exponent, init: o.duration_initial_seconds || 0, fac: o.duration_factor };
+    }
+    function stageDur(k, cap) { var p = P(k), L = cap * p.lf; return (Math.pow(L * L * 100, p.exp) + p.init) * p.fac; }
+    function capFor(k, T) { var p = P(k), b = T / p.fac - p.init; return b > 0 && p.lf ? Math.sqrt(Math.pow(b, 1 / p.exp) / 100) / p.lf : 0; }
+    function extractVillages(html) {
+        var i = html.indexOf('[{"village_id"');
+        if (i < 0) return [];
+        var depth = 0, inStr = false, e2 = false;
+        for (var j = i; j < html.length; j++) {
+            var c = html[j];
+            if (inStr) { if (e2) e2 = false; else if (c === '\\') e2 = true; else if (c === '"') inStr = false; continue; }
+            if (c === '"') inStr = true; else if (c === '[' || c === '{') depth++;
+            else if (c === ']' || c === '}') { depth--; if (depth === 0) { try { return JSON.parse(html.slice(i, j + 1)); } catch (e) { return []; } } }
+        }
+        return [];
+    }
+    function pageCount(html) { var max = 0, re = /mode=scavenge_mass[^"']*?[?&]page=(\d+)/g, m; while ((m = re.exec(html))) max = Math.max(max, +m[1]); return max + 1; }
+
+    var groups = null, allGroupId = '0';
+    function loadGroups() {
+        return gameGet(base + 'screen=groups&mode=overview&ajax=load_group_menu').then(function (d) {
+            var r = typeof d === 'string' ? JSON.parse(d) : d, out = [];
+            (r.result || []).forEach(function (g) {
+                if (g.group_id == null || g.type === 'separator') return;
+                out.push({ id: String(g.group_id), name: g.name });
+                if (g.type === 'all' || String(g.name).trim().toLowerCase() === 'alle') allGroupId = String(g.group_id);
+            });
+            groups = out.length ? out : [{ id: '0', name: 'Alle' }];
+            return groups;
+        }).catch(function () { groups = [{ id: '0', name: 'Alle' }]; return groups; });
+    }
+    function gid(g) { return (!g || g === '0') ? allGroupId : String(g); }
+
+    /* Alle Seiten einer Dorfgruppe. Die gerade offene Seite wird mitbenutzt, wenn sie passt. */
+    function loadGroup(g, progress) {
+        var all = [], pages = 1, p = 0;
+        var here = game_data.screen === 'place' && /mode=scavenge_mass/.test(location.search) && String(game_data.group_id) === String(g) && !/[?&]page=[1-9]/.test(location.search);
+        function next() {
+            if (p >= pages) return Promise.resolve(all);
+            var src;
+            if (p === 0 && here) src = Promise.resolve(document.documentElement.innerHTML);
+            else { lastGroup = g; src = gameGet(base + 'screen=place&mode=scavenge_mass&group=' + encodeURIComponent(g) + '&page=' + p); }
+            return src.then(function (html) {
+                if (p === 0) { pages = Math.min(pageCount(html), 50); extractParams(html); }
+                all = all.concat(extractVillages(html));
+                p++; progress && progress(p, pages);
+                return next();
+            });
+        }
+        return next();
+    }
+    function restoreGroup() {
+        if (origGroup == null || lastGroup == null || String(lastGroup) === String(origGroup)) return;
+        lastGroup = origGroup;
+        gameGet(base + 'screen=place&mode=scavenge_mass&group=' + encodeURIComponent(origGroup) + '&page=0').catch(function () {});
+    }
+
+    /* ================= Daten-Zustand ================= */
+    var V = {}, member = {}, loadedAt = 0, plan = null, skipped = {}, sendState = null;
+
+    function needGroups() {
+        var need = [];
+        cfg.porder.forEach(function (id) { var g = gid(cfg.profiles[id].group); if (need.indexOf(g) < 0) need.push(g); });
+        return need;
+    }
+    function loadAll() {
+        busy('Lade Dorfgruppen …');
+        V = {}; member = {}; skipped = {}; sendState = null;
+        return loadGroups().then(function () {
+            var need = needGroups();
+            /* die Gruppe „alle“ zuletzt: so ist jedes Dorf bekannt, auch wenn kein spezielles Profil passt */
+            need.sort(function (a, b) { return (a === allGroupId) - (b === allGroupId); });
+            var i = 0;
+            function step() {
+                if (i >= need.length) return Promise.resolve();
+                var g = need[i], gname = (groups.filter(function (x) { return x.id === g; })[0] || { name: 'Gruppe ' + g }).name;
+                return loadGroup(g, function (p, n) { busy('Lade „' + gname + '“ … Seite ' + p + ' / ' + n); }).then(function (list) {
+                    member[g] = {};
+                    list.forEach(function (v) { if (v && v.village_id != null) { V[v.village_id] = v; member[g][v.village_id] = 1; } });
+                    i++; return step();
+                });
+            }
+            return step();
+        }).then(function () {
+            if (!params[1] || params[1].duration_exponent == null) {
+                busy('Lade Raubzug-Werte …');
+                return gameGet(base + 'screen=place&mode=scavenge').then(extractParams).catch(function () {});
+            }
+        }).then(function () {
+            restoreGroup();
+            loadedAt = nowMs();
+            if (!params[1] || params[1].duration_exponent == null) throw new Error('Raubzug-Werte (Dauer/Beute) nicht gefunden – bitte Maltox Bescheid geben.');
+            saveSnapshot();
+            reportKnown();
+            return loadSentinelData();
+        }).then(function () { recalc(); })
+            .catch(function (e) { restoreGroup(); busy('<b>Fehler:</b> ' + esc(e.message || e)); });
+    }
+    function loadSentinelData() {
+        if (!LINK || !online) { sdata = null; return Promise.resolve(); }
+        return sApi('data?world=' + encodeURIComponent(game_data.world)).then(function (d) { sdata = d && d.ok ? d : null; }).catch(function () { sdata = null; });
+    }
+    /* Gruppen, Dorfnamen und Einheiten der Welt an Sentinel (für die Einstellungsseite) – nur wenn sich etwas geändert hat */
+    function reportKnown() {
+        if (!online) return;
+        var ops = [], vn = {};
+        Object.keys(V).forEach(function (id) { vn[id] = vName(V[id]); });
+        var gs = (groups || []).map(function (g) { return { id: g.id === allGroupId ? '0' : g.id, name: g.name }; });
+        if (JSON.stringify(gs) !== JSON.stringify(cfg.groups || [])) ops.push({ p: 'groups', v: gs });
+        var merged = $.extend({}, cfg.vnames || {}, vn);
+        if (JSON.stringify(merged) !== JSON.stringify(cfg.vnames || {})) ops.push({ p: 'vnames', v: merged });
+        if (JSON.stringify(worldUnits) !== JSON.stringify(cfg.wunits || [])) ops.push({ p: 'wunits', v: worldUnits });
+        if (ops.length) sSet(ops);
+    }
+    function vName(v) { var n = v.village_name || v.name || ('Dorf ' + v.village_id); return v.x && v.y && n.indexOf('(') < 0 ? n + ' (' + v.x + '|' + v.y + ')' : n; }
+    function vShort(v) { return String(v.village_name || v.name || v.village_id).replace(/\s*\(\d+\|\d+\)\s*K?\d*\s*$/, ''); }
+
+    /* Raubzug-Zeiten für Sentinel und die Raubzug-Leiste (localStorage „msReturns“, gleiches Format wie früher) */
+    function retLoad() { var o = lsGet('msReturns', null); return o && o.s && String(o.p) === String(game_data.player.id) ? o : { p: game_data.player.id, s: {} }; }
+    function saveSnapshot() {
+        var o = retLoad(), now = nowMs();
+        Object.keys(V).forEach(function (id) {
+            var v = V[id]; if (!v.options) return;
+            [1, 2, 3, 4].forEach(function (k) {
+                var op = v.options[k], key = id + '_' + k;
+                if (!op || op.is_locked) { delete o.s[key]; return; }
+                var sq = op.scavenging_squad;
+                o.s[key] = [vName(v), sq ? +(sq.return_time || 0) : 0, now];
+            });
+        });
+        o.at = now; lsSet('msReturns', o);
+    }
+
+    /* ================= Rückkehrzeit je Profil ================= */
+    function targetMs(p) {
+        var r = p.ret || {}, now = nowMs(), gap = Math.max(0, +((cfg.plan || {}).gap) || 0) * 60000, mode = r.mode || 'multi';
+        if (mode === 'duration') return now + Math.max(0.1, +r.hours || 0) * 3600000;
+        var list = [];
+        if (mode === 'daily') list = [r.daily || '07:30'];
+        for (var d = 0; d < 9; d++) {
+            var day = new Date(now + d * 864e5), wd = String((day.getDay() + 6) % 7);
+            var times = mode === 'daily' ? list : ((cfg.plan || {}).days || {})[wd] || [];
+            var cand = times.map(function (t) {
+                var m = String(t).match(/^(\d{1,2}):(\d{2})$/); if (!m) return 0;
+                var x = new Date(day); x.setHours(+m[1], +m[2], 0, 0); return x.getTime();
+            }).filter(function (t) { return t > now + Math.max(gap, 60000); }).sort(function (a, b) { return a - b; });
+            if (cand.length) return cand[0];
+        }
+        return now + 4 * 3600000;
+    }
+    function retLabel(p) {
+        var r = p.ret || {};
+        return r.mode === 'duration' ? (String(r.hours || 0).replace('.', ',') + ' h') : r.mode === 'daily' ? ('täglich ' + (r.daily || '')) : 'Wochenplan';
+    }
+
+    /* ================= Rechnen ================= */
+    function profileOf(id) {
+        for (var i = 0; i < cfg.porder.length; i++) {
+            var pid = cfg.porder[i], g = gid(cfg.profiles[pid].group);
+            if (member[g] && member[g][id]) return pid;
+        }
+        return null;
+    }
+    /* Ein Dorf: freie Stufen bestimmen, Laufzeit festlegen, Truppen so verteilen, dass die Beute pro Stunde am größten ist */
+    function planVillage(v, p, T0) {
+        var id = String(v.village_id), now = nowMs(), rule = (cfg.villages || {})[id] || {}, o = cfg.opts || {}, sd = sdata && sdata.villages ? sdata.villages[id] || {} : {};
+        var res = { id: id, v: v, pid: p.id, sq: {}, notes: [], loot: 0, end: 0 };
+        if (v.has_rally_point === false) { res.notes.push('kein Versammlungsplatz'); return res; }
+        if (rule.never) { res.notes.push('nie'); res.off = true; return res; }
+        var running = [], free = [], scavUnits = {};
+        [1, 2, 3, 4].forEach(function (k) {
+            var op = v.options && v.options[k];
+            if (!op || op.is_locked) return;
+            if (op.scavenging_squad) {
+                var rt = +(op.scavenging_squad.return_time || 0) * 1000;
+                if (rt > now) running.push(rt);
+                var uc = op.scavenging_squad.unit_counts || op.scavenging_squad.units || {};
+                Object.keys(uc).forEach(function (u) { scavUnits[u] = (scavUnits[u] || 0) + (+uc[u] || 0); });
+            } else free.push(k);
+        });
+        res.end = running.length ? Math.max.apply(null, running) : 0;
+        if (!free.length) { res.notes.push(running.length ? 'alle Stufen unterwegs' : 'keine Stufe frei'); return res; }
+        var T = (T0 - now) / 1000;
+        if (o.align && res.end > T0) { T = (res.end - now) / 1000; res.notes.push('mit Stufe bis ' + hm(res.end)); }
+        if (o.storage && sd.full && sd.full * 1000 < now + T * 1000) {
+            var Tf = Math.max((sd.full * 1000 - now) / 1000, (+o.storage_min || 60) * 60);
+            if (Tf < T) { T = Tf; res.notes.push('Speicher voll ' + hm(sd.full * 1000)); }
+        }
+        if (o.plans && sd.plan && sd.plan * 1000 < now + T * 1000) { res.notes.push('Angriffsplan ' + hm(sd.plan * 1000)); res.off = true; return res; }
+        if (!(T > 60)) { res.notes.push('Rückkehrzeit zu nah'); return res; }
+        /* erlaubte Truppen */
+        var home = v.unit_counts_home || {}, cf = v.unit_carry_factor || 1, allowed = {}, C = 0, only = rule.only && rule.only.length ? rule.only : null;
+        var order = (cfg.order || UNITS).filter(function (u) { return worldUnits.indexOf(u) >= 0; });
+        worldUnits.forEach(function (u) { if (order.indexOf(u) < 0) order.push(u); });
+        order.forEach(function (u) {
+            var pu = (p.units || {})[u] || {};
+            if (!pu.on || !CARRY[u]) return;
+            if (only && only.indexOf(u) < 0) return;
+            if (u === 'light' && o.farm_lk && sd.farm) return;
+            var keep = rule.res && rule.res[u] != null ? +rule.res[u] : (+pu.res || 0);
+            if (o.res_scav) keep = Math.max(0, keep - (scavUnits[u] || 0));
+            var n = (+home[u] || 0) - keep;
+            if (pu.max > 0) n = Math.min(n, +pu.max);
+            if (n > 0) { allowed[u] = n; C += n * CARRY[u] * cf; }
+        });
+        if (C <= 0) { res.notes.push('keine Truppen'); return res; }
+        var capMax = {};
+        free.forEach(function (k) { capMax[k] = capFor(k, T); });
+        function split(list) {
+            var cap = {}, total = 0, wsum = 0;
+            list.forEach(function (k) { wsum += 1 / P(k).lf; });
+            list.forEach(function (k) { cap[k] = Math.min(C * (1 / P(k).lf) / wsum, capMax[k]); total += cap[k]; });
+            if (total <= 0) return null;
+            var used = {}, rem = total;
+            order.forEach(function (u) {
+                if (rem <= 0 || !allowed[u]) return;
+                var per = CARRY[u] * cf, take = Math.min(allowed[u], Math.floor(rem / per + 1e-9));   /* abrunden: nie später als die Rückkehrzeit */
+                if (take > 0) { used[u] = take; rem -= take * per; }
+            });
+            var sq = {};
+            list.forEach(function (k) { sq[k] = {}; });
+            Object.keys(used).forEach(function (u) {
+                var parts = list.map(function (k) { var x = used[u] * cap[k] / total; return { k: k, n: Math.floor(x), f: x - Math.floor(x) }; });
+                var left = used[u] - parts.reduce(function (s, q) { return s + q.n; }, 0);
+                parts.sort(function (a, b) { return b.f - a.f; }).forEach(function (q) { if (left > 0) { q.n++; left--; } if (q.n > 0) sq[q.k][u] = q.n; });
+            });
+            return sq;
+        }
+        function cnt(s) { var n = 0; Object.keys(s).forEach(function (u) { n += s[u]; }); return n; }
+        function capOf(s) { var c = 0; Object.keys(s).forEach(function (u) { c += s[u] * CARRY[u] * cf; }); return c; }
+        /* alle Stufen-Kombinationen: gleiche Dauer je Stufe, höchstens bis zur Rückkehrzeit, jeder Trupp ≥ 10 Einheiten */
+        var best = null;
+        for (var mask = 1; mask < (1 << free.length); mask++) {
+            var cand = free.filter(function (k, i) { return mask & (1 << i); });
+            var s = split(cand);
+            if (!s || cand.some(function (k) { return cnt(s[k]) < MIN_UNITS; })) continue;
+            var rate = 0;
+            cand.forEach(function (k) { var c = capOf(s[k]), d = stageDur(k, c); if (d > 0) rate += c * P(k).lf / d; });
+            if (!best || rate > best.rate + 1e-9) best = { rate: rate, list: cand, sq: s };
+        }
+        if (!best) { res.notes.push('zu wenig Truppen (unter ' + MIN_UNITS + ')'); return res; }
+        best.list.forEach(function (k) {
+            var s = best.sq[k]; if (!cnt(s)) return;
+            var c = capOf(s), d = stageDur(k, c) * 1000;
+            res.sq[k] = { units: s, loot: c * P(k).lf, ret: now + d };
+            res.loot += c * P(k).lf;
+            res.end = Math.max(res.end, now + d);
+        });
+        res.rate = best.rate * 3600;
+        return res;
+    }
+    function recalc() {
+        if (!cfg || !loadedAt || sendState && sendState.running) return;
+        var t0 = {}, list = [];
+        cfg.porder.forEach(function (pid) { t0[pid] = targetMs(cfg.profiles[pid]); });
+        var prev = {};
+        if (plan && sendState) plan.list.forEach(function (r) { if (sendState.done[r.id]) prev[r.id] = r; });
+        Object.keys(V).forEach(function (id) {
+            if (prev[id]) { list.push(prev[id]); return; }    /* schon abgeschickt: so lassen, wie es raus ging */
+            var pid = profileOf(id);
+            if (!pid) return;
+            list.push(planVillage(V[id], cfg.profiles[pid], t0[pid]));
+        });
+        list.sort(function (a, b) { return vShort(a.v).localeCompare(vShort(b.v), 'de', { numeric: true }); });
+        plan = { list: list, t0: t0, at: nowMs() };
+        if (!sendState) sendState = { done: {}, failed: {}, sent: 0 };
+        render();
+    }
+    function packs() {
+        var todo = plan.list.filter(function (r) { return Object.keys(r.sq).length && !skipped[r.id] && !sendState.done[r.id]; });
+        var out = [];
+        for (var i = 0; i < todo.length; i += PACK) out.push(todo.slice(i, i + PACK));
+        return out;
+    }
+
+    /* ================= Abschicken ================= */
+    var sending = false;
+    function sendNext() {
+        if (sending || !plan) return;
+        var ps = packs();
+        if (!ps.length) return;
+        var pack = ps[0], reqs = [];
+        pack.forEach(function (r) {
+            Object.keys(r.sq).forEach(function (k) {
+                reqs.push({ village_id: +r.id, candidate_squad: { unit_counts: r.sq[k].units, carry_max: 9999999999 }, option_id: +k, use_premium: false });
+            });
+        });
+        sending = true; sendState.running = true; render();
+        setTimeout(function () {
+            lastReq = Date.now();
+            TribalWars.post('scavenge_api', { ajaxaction: 'send_squads' }, { squad_requests: reqs }, function (resp) {
+                var bad = {};
+                try {
+                    var rs = resp && (resp.squad_responses || resp.responses);
+                    if (Array.isArray(rs)) rs.forEach(function (x, i) {
+                        if (x && x.success === false) { var vid = String(x.village_id || (reqs[i] && reqs[i].village_id)); bad[vid] = x.error || 'abgelehnt'; }
+                    });
+                } catch (e) {}
+                pack.forEach(function (r) { if (bad[r.id]) sendState.failed[r.id] = bad[r.id]; else { sendState.done[r.id] = 1; delete sendState.failed[r.id]; } });
+                afterSend(pack.filter(function (r) { return !bad[r.id]; }));
+            }, function () {
+                pack.forEach(function (r) { sendState.failed[r.id] = 'Fehler beim Senden'; });
+                skipFailed(pack);
+                done();
+            });
+        }, Math.max(0, lastReq + GAP - Date.now()));
+        function done() { sending = false; sendState.running = false; render(); }
+        function afterSend(ok) {
+            if (ok.length) {
+                sendState.sent += ok.length;
+                markSent(ok);
+            }
+            skipFailed(pack);
+            done();
+            if (!packs().length) UI.SuccessMessage('Raubzüge abgeschickt.');
+        }
+    }
+    function skipFailed(pack) { pack.forEach(function (r) { if (sendState.failed[r.id]) skipped[r.id] = 'fail'; }); }
+    function retryFailed() { Object.keys(sendState.failed).forEach(function (id) { delete skipped[id]; delete sendState.failed[id]; }); render(); }
+    function markSent(rows) {
+        var o = retLoad(), now = nowMs(), out = [];
+        rows.forEach(function (r) {
+            Object.keys(r.sq).forEach(function (k) {
+                o.s[r.id + '_' + k] = [vName(r.v), Math.round(r.sq[k].ret / 1000), now];
+                out.push({ vid: +r.id, opt: +k, ret: Math.round(r.sq[k].ret / 1000), end: Math.round(r.end / 1000), units: r.sq[k].units, name: vShort(r.v), coord: r.v.x ? r.v.x + '|' + r.v.y : '' });
+            });
+        });
+        o.sent = now; lsSet('msReturns', o);
+        try { document.dispatchEvent(new CustomEvent('dieter:aktualisieren')); } catch (e) {}
+        if (LINK && online && out.length) sApi('sent', { world: game_data.world, returns: out }).catch(function () {});
+    }
+
+    /* ================= Oberfläche ================= */
+    var CSS = '#rd{position:fixed;inset:0;z-index:99999;background:rgba(5,10,16,.55);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:24px 10px;font:14px/1.4 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;color:#E8EDF3}' +
+        '#rd *{box-sizing:border-box}' +
+        '#rd .w{background:#0E1621;border:1px solid #2C3F56;border-radius:16px;box-shadow:0 16px 50px rgba(0,0,0,.5);width:100%;max-width:780px}' +
+        '#rd .top{display:flex;align-items:center;gap:10px;padding:14px 16px}' +
+        '#rd h1{margin:0;font:700 19px "Space Grotesk",Inter,sans-serif;color:#E8EDF3;letter-spacing:-.01em}#rd h1 span{color:#F2B13C}' +
+        '#rd .live{width:8px;height:8px;border-radius:50%;background:#5BC98A;display:inline-block}#rd .live.off{background:#FF6B5E}' +
+        '#rd .ico{margin-left:auto;display:flex;gap:4px}#rd .ico b{width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#93A3B8;cursor:pointer;font-weight:400;font-size:16px}' +
+        '#rd .ico b:hover,#rd .ico b.on{background:#1B2A3C;color:#E8EDF3}' +
+        '#rd .body{padding:0 16px 16px}' +
+        '#rd .pp{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}#rd .pp span{padding:6px 13px;border-radius:999px;background:#1B2A3C;color:#93A3B8;cursor:pointer;white-space:nowrap;font-size:13px;border:1px solid transparent}' +
+        '#rd .pp span.on{background:rgba(242,177,60,.14);color:#F2B13C;border-color:rgba(242,177,60,.35);font-weight:600}#rd .pp small{opacity:.75;margin-left:5px;font-weight:400}' +
+        '#rd .lbl{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#93A3B8;margin:14px 2px 6px}#rd .lbl i{text-transform:none;letter-spacing:0;font-style:normal}' +
+        '#rd .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}' +
+        '#rd .seg{display:inline-flex;background:#1B2A3C;border-radius:10px;padding:3px;flex-wrap:wrap}#rd .seg span{padding:6px 11px;border-radius:7px;cursor:pointer;color:#93A3B8;font-size:13px}' +
+        '#rd .seg span.on{background:#162231;color:#E8EDF3;box-shadow:0 1px 0 rgba(0,0,0,.3)}' +
+        '#rd input.t{font:600 20px "Space Grotesk",Inter,sans-serif;background:transparent;border:0;border-bottom:2px solid #2C3F56;color:#E8EDF3;width:84px;padding:2px 0;outline:none}#rd input.t:focus{border-color:#F2B13C}' +
+        '#rd input.n{width:70px;background:#1B2A3C;border:1px solid #2C3F56;color:#E8EDF3;border-radius:7px;padding:5px 7px;font:14px Inter,sans-serif;text-align:right}' +
+        '#rd .hint{color:#93A3B8;font-size:12px}#rd .hint b{color:#E8EDF3;font-weight:600}' +
+        '#rd .chips{display:flex;gap:6px;flex-wrap:wrap}#rd .c{padding:6px 11px;border-radius:9px;background:#1B2A3C;color:#5d6b7c;cursor:pointer;font-size:13px;user-select:none;border:1px solid transparent;text-decoration:line-through;text-decoration-color:rgba(147,163,184,.4)}' +
+        '#rd .c.on{color:#E8EDF3;background:#162231;border-color:#2C3F56;text-decoration:none}#rd .c small{color:#F2B13C;margin-left:4px;font-size:11px}#rd .c.sel{border-color:#F2B13C}' +
+        '#rd .ed{margin-top:8px;background:#162231;border:1px solid #2C3F56;border-radius:10px;padding:9px 11px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;font-size:13px}' +
+        '#rd .btn{font:600 15px Inter,sans-serif;padding:11px 20px;border-radius:11px;border:0;background:#F2B13C;color:#1A1205;cursor:pointer}#rd .btn:disabled{opacity:.5;cursor:default}' +
+        '#rd .btn.g{background:#1B2A3C;color:#E8EDF3;border:1px solid #2C3F56;font-size:13px;padding:7px 12px}' +
+        '#rd .sum{display:flex;gap:16px;align-items:baseline;flex-wrap:wrap;margin:16px 0 10px;padding-top:14px;border-top:1px solid #243447}#rd .sum .big{font:700 26px "Space Grotesk",sans-serif;color:#F2B13C}#rd .sum span{color:#93A3B8;font-size:13px}#rd .sum b{color:#E8EDF3;font-weight:600}' +
+        '#rd .list{background:#162231;border:1px solid #243447;border-radius:12px;overflow:hidden}' +
+        '#rd .r{display:grid;grid-template-columns:minmax(0,1fr) repeat(4,72px) 62px 52px;gap:6px;align-items:center;padding:8px 12px;border-bottom:1px solid #243447;cursor:pointer}#rd .r:last-child{border-bottom:0}' +
+        '#rd .r.h{cursor:default;font-size:11px;color:#93A3B8;text-transform:uppercase;letter-spacing:.05em;padding:7px 12px;background:#1B2A3C}' +
+        '#rd .r .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#rd .r .n i{font-style:normal;color:#93A3B8;font-size:11px;margin-left:6px}#rd .r .n em{font-style:normal;font-size:11px;margin-left:6px;padding:0 6px;border-radius:999px;background:rgba(242,177,60,.14);color:#F2B13C}' +
+        '#rd .r .s{font-size:12px;text-align:center;line-height:1.25}#rd .r .s.x{color:#3d4b5c}#rd .r .s.run{color:#93A3B8;font-size:11px}#rd .r .l{text-align:right;color:#93A3B8;font-size:12px}' +
+        '#rd .r.off{opacity:.38}#rd .r.ok{opacity:.55}#rd .r.ok .n::before{content:"✓ ";color:#5BC98A}#rd .r.fail .n::before{content:"✕ ";color:#FF6B5E}' +
+        '#rd .pk{font-size:11px;color:#93A3B8;text-transform:uppercase;letter-spacing:.06em;padding:8px 12px;background:#0E1621;border-bottom:1px solid #243447}' +
+        '#rd .send{display:flex;align-items:center;gap:12px;margin-top:12px;flex-wrap:wrap;position:sticky;bottom:0;background:#0E1621;padding:10px 0 2px}' +
+        '#rd .msg{padding:22px 4px;color:#B7C4D4}#rd .msg b{color:#E8EDF3}#rd .err{color:#FF8B80}' +
+        '#rd .ov .r{grid-template-columns:14px minmax(0,1fr) repeat(4,56px) 70px;cursor:default}#rd .dot{width:8px;height:8px;border-radius:50%}' +
+        '#rd .foot{font-size:11px;color:#5d6b7c;text-align:center;padding:0 0 12px}' +
+        '#rd-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1B2A3C;border:1px solid #2C3F56;color:#E8EDF3;padding:9px 14px;border-radius:10px;font:13px Inter,sans-serif;z-index:100000;opacity:0;transition:opacity .2s;pointer-events:none}#rd-toast.on{opacity:1}' +
+        '@media(max-width:600px){#rd{padding:0}#rd .w{border-radius:0;min-height:100%}#rd .r{grid-template-columns:minmax(0,1fr) repeat(4,46px);padding:8px}#rd .r .l{display:none}#rd .ov .r{grid-template-columns:12px minmax(0,1fr) repeat(4,42px)}}';
+
+    var view = 'main', selP = null, edUnit = null;
+    function toast(t) { var el = $('#rd-toast'); if (!el.length) el = $('<div id="rd-toast">').appendTo('body'); el.text(t).addClass('on'); clearTimeout(toast.t); toast.t = setTimeout(function () { el.removeClass('on'); }, 2800); }
+    function busy(html) { $('#rd-body').html('<div class="msg">' + html + '</div>'); }
+
+    function open() {
+        if ($('#rd').length) { $('#rd').show(); return; }
+        if (!$('#rd-css').length) $('<style id="rd-css">').text(CSS).appendTo('head');
+        $('body').append('<div id="rd"><div class="w"><div class="top"><h1><span>⛏</span> Raider</h1><span class="live off" id="rd-live"></span>' +
+            '<div class="ico"><b data-v="main" class="on" title="Raubzug">⛏</b><b data-v="ov" title="Übersicht">◷</b><b data-a="reload" title="Neu laden">↻</b><b data-a="cfg" title="Einstellungen in Sentinel">⚙</b><b data-a="close" title="Schließen">✕</b></div></div>' +
+            '<div class="body" id="rd-body"></div><div class="foot">Raider ' + VERSION + ' by Maltox · Einstellungen gelten für alle über Sentinel</div></div></div>');
+        bind();
+        start();
+    }
+    function close() { $('#rd').remove(); clearInterval(pollTimer); pollTimer = null; restoreGroup(); }
+
+    function start() {
+        if (!LINK || !LINK.url || !LINK.k) {
+            busy('<b>Sentinel nicht gefunden.</b><br><br>Raider holt sich Profile und Einstellungen aus Sentinel. Lade auf diesem Gerät einmal eine Spielseite mit dem ' +
+                'Sentinel-Skript (Tampermonkey am PC) oder starte einmal die Sentinel-Schnellleiste (Handy) – danach Raider neu öffnen.');
+            return;
+        }
+        busy('Verbinde mit Sentinel …');
+        sApi('cfg').then(function (d) { setOnline(true); takeCfg(d); }).catch(function () {
+            setOnline(false);
+            var c = lsGet('raider_cfg', null);
+            if (!c || !c.cfg) throw new Error('Sentinel nicht erreichbar und noch keine Einstellungen gespeichert.');
+            cfg = c.cfg; ver = c.v; toast('Sentinel nicht erreichbar – rechne mit dem Stand vom ' + new Date(c.ts).toLocaleString('de-DE'));
+        }).then(function () {
+            selP = selP && cfg.profiles[selP] ? selP : cfg.porder[0];
+            pollTimer = setInterval(poll, POLL);
+            return loadAll();
+        }).catch(function (e) { busy('<b class="err">' + esc(e.message || e) + '</b>'); });
+    }
+
+    function render() {
+        if (!$('#rd').length || !cfg) return;
+        $('#rd .ico b[data-v]').removeClass('on').filter('[data-v="' + view + '"]').addClass('on');
+        if (!loadedAt) return;
+        var a = document.activeElement;
+        if (a && $(a).closest('#rd').length && /INPUT/.test(a.tagName)) { render.pending = true; return; }
+        render.pending = false;
+        $('#rd-body').html(view === 'ov' ? ovHtml() : mainHtml());
+    }
+    function mainHtml() {
+        if (!cfg.profiles[selP]) selP = cfg.porder[0];
+        var p = cfg.profiles[selP], r = p.ret || {}, mode = r.mode || 'multi', t = plan ? plan.t0[selP] : targetMs(p);
+        var cnt = {};
+        (plan ? plan.list : []).forEach(function (x) { cnt[x.pid] = (cnt[x.pid] || 0) + 1; });
+        var h = '<div class="pp">' + cfg.porder.map(function (id) {
+            return '<span data-p="' + id + '" class="' + (id === selP ? 'on' : '') + '">' + esc(cfg.profiles[id].name) + '<small>' + (cnt[id] || 0) + '</small></span>';
+        }).join('') + '</div>';
+        var input = mode === 'duration' ? '<input class="t" data-k="hours" value="' + String(r.hours || 4).replace('.', ',') + '"> <span class="hint">Stunden · zurück ' + when(t) + '</span>'
+            : mode === 'daily' ? '<input class="t" data-k="daily" value="' + esc(r.daily || '07:30') + '"> <span class="hint">zurück ' + when(t) + ' · in ' + dur((t - nowMs()) / 1000) + '</span>'
+            : '<span class="hint">nächste Zeit aus dem Wochenplan: <b>' + when(t) + '</b> · in ' + dur((t - nowMs()) / 1000) + '</span>';
+        h += '<div class="lbl">Rückkehr · ' + esc(p.name) + '</div><div class="row"><div class="seg">' + [['duration', 'Laufzeit'], ['daily', 'Täglich um'], ['multi', 'Mehrere Zeiten']].map(function (m) {
+            return '<span data-m="' + m[0] + '" class="' + (m[0] === mode ? 'on' : '') + '">' + m[1] + '</span>';
+        }).join('') + '</div>' + input + '</div>';
+        h += '<div class="lbl">Einheiten <i>· antippen = an/aus · ✎ = Reserve/Max</i></div><div class="chips">' + worldUnits.map(function (u) {
+            var x = (p.units || {})[u] || {}, tag = (x.res > 0 ? '−' + fmt(x.res) : '') + (x.max > 0 ? (x.res > 0 ? ' ' : '') + '≤' + fmt(x.max) : '');
+            return '<span class="c' + (x.on ? ' on' : '') + (edUnit === u ? ' sel' : '') + '" data-u="' + u + '">' + UNIT_DE[u] + (tag ? '<small>' + tag + '</small>' : '') + '</span>';
+        }).join('') + '<span class="c on" data-edit="1" title="Reserve/Max">✎</span></div>';
+        if (edUnit) {
+            var ex = (p.units || {})[edUnit] || {};
+            h += '<div class="ed"><b>' + UNIT_DE[edUnit] + '</b> Reserve <input class="n" data-r="res" value="' + (ex.res || 0) + '"> Max <input class="n" data-r="max" placeholder="∞" value="' + (ex.max || '') + '">' +
+                '<span class="hint">' + worldUnits.map(function (u) { return '<a href="#" data-eu="' + u + '" style="color:' + (u === edUnit ? '#F2B13C' : '#93A3B8') + ';margin-right:6px">' + UNIT_SHORT[u] + '</a>'; }).join('') + '</span></div>';
+        }
+        h += migrateHtml();
+        if (!plan) return h;
+        var rows = plan.list, sq = 0, loot = 0, rate = 0, ends = [], vill = 0;
+        rows.forEach(function (x) {
+            var n = Object.keys(x.sq).length;
+            if (!n || skipped[x.id] && skipped[x.id] !== 'fail') return;
+            vill++; sq += n; loot += x.loot; rate += x.rate || 0; ends.push(x.end);
+        });
+        var ps = packs(), fails = Object.keys(sendState.failed).length;
+        h += '<div class="sum"><span class="big">' + fmt(loot) + '</span><span><b>' + fmt(rate) + '</b>/h</span><span><b>' + vill + '</b> Dörfer · ' + sq + ' Trupps</span>' +
+            (ends.length ? '<span>zurück <b>' + hm(Math.min.apply(null, ends)) + (Math.max.apply(null, ends) - Math.min.apply(null, ends) > 60000 ? '–' + hm(Math.max.apply(null, ends)) : '') + '</b></span>' : '') + '</div>';
+        h += '<div class="list"><div class="r h"><span>Dorf</span><span class="s">1</span><span class="s">2</span><span class="s">3</span><span class="s">4</span><span class="l">Beute</span><span class="l">zurück</span></div>';
+        var packOf = {};
+        ps.forEach(function (pk, i) { pk.forEach(function (x) { packOf[x.id] = i; }); });
+        var showPk = ps.length > 1, lastPk = -1;
+        rows.forEach(function (x) {
+            var has = Object.keys(x.sq).length, st = sendState.done[x.id] ? 'ok' : sendState.failed[x.id] ? 'fail' : (!has || skipped[x.id] || x.off) ? 'off' : '';
+            if (showPk && packOf[x.id] != null && packOf[x.id] !== lastPk) { lastPk = packOf[x.id]; h += '<div class="pk">Paket ' + (lastPk + 1) + '</div>'; }
+            var prof = cfg.porder.length > 1 ? '<i>' + esc(cfg.profiles[x.pid].name) + '</i>' : '';
+            var note = x.notes.length ? '<em>' + esc(x.notes[0]) + '</em>' : '', fail = sendState.failed[x.id] ? '<em>' + esc(sendState.failed[x.id]) + '</em>' : '';
+            h += '<div class="r ' + st + '" data-v="' + x.id + '"><span class="n">' + esc(vShort(x.v)) + prof + fail + note + '</span>' + [1, 2, 3, 4].map(function (k) {
+                var s = x.sq[k], op = x.v.options && x.v.options[k];
+                if (s) return '<span class="s">' + Object.keys(s.units).map(function (u) { return fmt(s.units[u]) + ' ' + UNIT_SHORT[u]; }).join('<br>') + '</span>';
+                if (op && op.scavenging_squad) return '<span class="s run">bis ' + hm(op.scavenging_squad.return_time * 1000) + '</span>';
+                return '<span class="s x">' + (op && op.is_locked ? '🔒' : '–') + '</span>';
+            }).join('') + '<span class="l">' + (x.loot ? fmt(x.loot) : '–') + '</span><span class="l">' + (has ? hm(x.end) : '') + '</span></div>';
+        });
+        if (!rows.length) h += '<div class="msg">Keine Dörfer in den Gruppen der Profile.</div>';
+        h += '</div>';
+        var left = ps.length, nx = ps[0] ? ps[0].length : 0;
+        h += '<div class="send">' + (left ? '<button class="btn" id="rd-send"' + (sending ? ' disabled' : '') + '>' + (sending ? 'Sende …' : 'Abschicken · ' + nx + ' Dörfer') + '</button>' +
+            '<span class="hint">' + (left > 1 ? '<b>' + left + '</b> Pakete übrig · ' : '') + 'Enter = nächstes Paket · Zeile antippen = Dorf aus</span>'
+            : '<span class="hint"><b>' + (sendState.sent ? '✓ ' + sendState.sent + ' Dörfer abgeschickt.' : 'Nichts zu schicken.') + '</b> ' + (sendState.sent ? 'Fenster kann zu.' : '') + '</span>') +
+            (fails ? '<button class="btn g" id="rd-retry">' + fails + ' fehlgeschlagen – nochmal</button>' : '') + '</div>';
+        return h;
+    }
+    function ovHtml() {
+        var now = nowMs(), rows = Object.keys(V).map(function (id) { return V[id]; }).sort(function (a, b) { return vShort(a).localeCompare(vShort(b), 'de', { numeric: true }); });
+        var away = 0, freeN = 0, h = '';
+        var body = rows.map(function (v) {
+            var last = 0, anyFree = false, cells = [1, 2, 3, 4].map(function (k) {
+                var op = v.options && v.options[k];
+                if (!op || op.is_locked) return '<span class="s x">🔒</span>';
+                var rt = op.scavenging_squad ? op.scavenging_squad.return_time * 1000 : 0;
+                if (rt > now) { last = Math.max(last, rt); return '<span class="s">' + hm(rt) + '</span>'; }
+                anyFree = true; return '<span class="s x">frei</span>';
+            }).join('');
+            if (anyFree) freeN++; if (last) away++;
+            var col = !last ? '#5BC98A' : anyFree ? '#F2B13C' : '#FF6B5E';
+            return '<div class="r"><span class="dot" style="background:' + col + '"></span><span class="n">' + esc(vShort(v)) + '</span>' + cells + '<span class="l">' + (last ? when(last) : 'frei') + '</span></div>';
+        }).join('');
+        h += '<div class="sum" style="border:0;margin-top:2px;padding-top:0"><span><b>' + away + '</b> mit Raubzug</span><span><b>' + freeN + '</b> mit freier Stufe</span><span class="hint">Stand ' + hm(loadedAt) + ' · ↻ lädt neu</span></div>';
+        return h + '<div class="list ov"><div class="r h"><span></span><span>Dorf</span><span class="s">1</span><span class="s">2</span><span class="s">3</span><span class="s">4</span><span class="l">fertig</span></div>' + body + '</div>';
+    }
+
+    /* ---------- Einstellungen aus „Mass Scavenge Extended“ übernehmen ---------- */
+    function oldProfiles() { var p = lsGet('msProfiles', null); return p && p.list && Object.keys(p.list).length ? p : null; }
+    function migrateHtml() {
+        if (!online || lsGet('raider_migrated', false) || !oldProfiles()) return '';
+        return '<div class="ed" style="justify-content:space-between"><span>Profile aus dem alten Raubzug-Skript gefunden (' + Object.keys(oldProfiles().list).length + ').</span>' +
+            '<span><button class="btn g" id="rd-mig">Übernehmen</button> <button class="btn g" id="rd-mig-no">Nein</button></span></div>';
+    }
+    function migrate() {
+        var old = oldProfiles(); if (!old) return;
+        var ops = [], order = cfg.porder.slice(), first = true;
+        Object.keys(old.list).forEach(function (name, i) {
+            var s = old.list[name].settings || {}, j = function (k, d) { try { return JSON.parse(s[k]); } catch (e) { return d; } };
+            var te = j('troopTypeEnabled', {}), kh = j('keepHome', {}), mx = j('maxSend', {}), rt = j('runTimes', {});
+            var id = first && cfg.porder.length === 1 && cfg.profiles[cfg.porder[0]].name === 'Standard' ? cfg.porder[0] : 'm' + Date.now().toString(36) + i;
+            first = false;
+            var units = {};
+            UNITS.forEach(function (u) { units[u] = { on: te[u] != null ? (te[u] === true || te[u] === 'true') : u !== 'knight', res: parseInt(kh[u], 10) || 0, max: parseInt(mx[u], 10) || 0 }; });
+            var hours = parseFloat(String(rt.off != null ? rt.off : 4).replace(',', '.')) || 4;
+            var g = String(old.list[name].group || '0');
+            var gname = ((groups || []).filter(function (x) { return x.id === g; })[0] || { name: g === '0' ? 'Alle' : 'Gruppe ' + g }).name;
+            ops.push({ p: 'profiles.' + id, v: { id: id, name: name, group: g === allGroupId ? '0' : g, group_name: gname, ret: { mode: 'duration', hours: hours, daily: '07:30' }, units: units } });
+            if (order.indexOf(id) < 0) order.push(id);
+        });
+        ops.push({ p: 'porder', v: order });
+        sSet(ops).then(function () { lsSet('raider_migrated', true); toast('Alte Profile übernommen'); loadAll(); });
+    }
+
+    /* ---------- Bedienung ---------- */
+    function profileSet(path, value) {
+        var ops = [{ p: 'profiles.' + selP + '.' + path, v: value }];
+        /* sofort lokal rechnen, Sentinel bestätigt im Hintergrund */
+        var parts = path.split('.'), o = cfg.profiles[selP];
+        for (var i = 0; i < parts.length - 1; i++) { o[parts[i]] = o[parts[i]] || {}; o = o[parts[i]]; }
+        o[parts[parts.length - 1]] = value;
+        recalc();
+        clearTimeout(profileSet.t);
+        profileSet.q = (profileSet.q || []).filter(function (x) { return x.p !== ops[0].p; }).concat(ops);
+        profileSet.t = setTimeout(function () { var q = profileSet.q; profileSet.q = []; sSet(q); }, 500);
+    }
+    function bind() {
+        var $r = $('#rd');
+        $r.on('click', function (e) { if (e.target.id === 'rd') close(); });
+        $r.on('click', '.ico b', function () {
+            var v = $(this).data('v'), a = $(this).data('a');
+            if (v) { view = v; render(); }
+            if (a === 'close') close();
+            if (a === 'reload') { params = {}; loadAll(); }
+            if (a === 'cfg') window.open(LINK.url.replace(/\/$/, '') + '/raider', '_blank');
+        });
+        $r.on('click', '.pp span', function () { selP = $(this).data('p'); edUnit = null; render(); });
+        $r.on('click', '.seg span', function () { profileSet('ret.mode', $(this).data('m')); });
+        $r.on('click', '.chips .c', function () {
+            if ($(this).data('edit')) { edUnit = edUnit ? null : (worldUnits.filter(function (u) { return ((cfg.profiles[selP].units || {})[u] || {}).on; })[0] || worldUnits[0]); render(); return; }
+            var u = $(this).data('u'), x = (cfg.profiles[selP].units || {})[u] || {};
+            if (edUnit) { edUnit = u; render(); return; }
+            profileSet('units.' + u + '.on', !x.on);
+        });
+        $r.on('click', '[data-eu]', function (e) { e.preventDefault(); edUnit = $(this).data('eu'); render(); });
+        $r.on('input', 'input.t', function () {
+            var k = $(this).data('k'), val = $(this).val();
+            if (k === 'hours') { var n = parseFloat(String(val).replace(',', '.')); if (n > 0 && n < 200) profileSet('ret.hours', n); }
+            if (k === 'daily') { var m = String(val).match(/^(\d{1,2})[:.]?(\d{2})$/); if (m && +m[1] < 24 && +m[2] < 60) profileSet('ret.daily', ('0' + m[1]).slice(-2) + ':' + m[2]); }
+        });
+        $r.on('input', 'input.n', function () { var n = parseInt($(this).val(), 10); profileSet('units.' + edUnit + '.' + $(this).data('r'), n > 0 ? n : 0); });
+        $r.on('focusout', 'input', function () { setTimeout(function () { if (render.pending) render(); }, 60); });
+        $r.on('keydown', 'input', function (e) { if (e.key === 'Enter') { e.preventDefault(); this.blur(); } });
+        $r.on('click', '.list:not(.ov) .r[data-v]', function () {
+            var id = String($(this).data('v'));
+            if (sendState.done[id] || sending) return;
+            if (skipped[id]) delete skipped[id]; else skipped[id] = 'user';
+            delete sendState.failed[id];
+            render();
+        });
+        $r.on('click', '#rd-send', sendNext);
+        $r.on('click', '#rd-retry', retryFailed);
+        $r.on('click', '#rd-mig', migrate);
+        $r.on('click', '#rd-mig-no', function () { lsSet('raider_migrated', true); render(); });
+        $(document).off('keydown.raider').on('keydown.raider', function (e) {
+            if (!$('#rd').length || e.key !== 'Enter' || view !== 'main') return;
+            var a = document.activeElement; if (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) return;
+            e.preventDefault(); sendNext();
+        });
+        $(document).off('keydown.raiderEsc').on('keydown.raiderEsc', function (e) { if (e.key === 'Escape' && $('#rd').length) close(); });
+    }
+
+    window.__raider = { open: open, version: VERSION };
+    open();
+})();

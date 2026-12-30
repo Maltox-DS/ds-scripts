@@ -1,5 +1,31 @@
 # ds-scripts
 
+## Raider by Maltox
+
+Neues Massen-Raubzug-Skript, komplett selbst gebaut und an **Sentinel** gebunden: Profile, Rückkehrzeiten, Einheiten
+und Ausnahmen für einzelne Dörfer stellt man in Sentinel ein (Seite `/raider`) – sie gelten sofort für alle Mitspieler,
+offene Raider-Fenster übernehmen Änderungen live.
+
+- **Alle Profile auf einmal:** Raider liest die Dorfgruppen aller Profile, ordnet jedes Dorf seinem Profil zu (oben = Vorrang)
+  und zeigt eine gemeinsame Vorschau. Abschicken: ein Klick (oder **Enter**) je Paket mit höchstens 50 Dörfern.
+- **Rückkehr:** Laufzeit, Täglich um oder Mehrere Zeiten (Wochenplan in Sentinel, mit Mindestabstand).
+- **Beste Beute pro Stunde:** alle freien Stufen werden durchgerechnet, jeder Trupp mindestens 10 Einheiten, nie später als die Rückkehrzeit.
+- **Dorf auf einmal frei:** Läuft noch eine Stufe länger, kommen die neuen bis dahin mit zurück.
+- **Mit Sentinel-Wissen:** Speicher-Schutz (Laufzeit kürzen, wenn der Speicher vorher voll wäre), LKav in Farm-Dörfern bleiben
+  für FarmGod/Reaper zu Hause, Dörfer mit gleich anstehenden Befehlen aus Angriffsplänen bleiben zu Hause.
+- **Rückmeldung:** Fehlgeschlagene Dörfer werden markiert („nochmal“). Abgeschickte Rückkehrzeiten gehen an Sentinel
+  (Erinnerung „Raubzug zurück“, Leerlauf-Warnung, Übersichtstafel) und in die Raubzug-Leiste.
+- Nichts läuft automatisch; Anfragen ans Spiel nur nach dem Öffnen und mit Abstand (höchstens 5 pro Sekunde). Gespräche mit Sentinel gehen nur an den eigenen Server.
+
+**Schnellleiste:**
+
+```
+javascript:$.getScript('https://maltox-ds.github.io/ds-scripts/raider.js');void 0;
+```
+
+**Voraussetzung:** Sentinel muss auf dem Gerät einmal gelaufen sein (Tampermonkey am PC oder Sentinel-Schnellleiste am Handy),
+damit Raider weiß, wo die Einstellungen liegen. Alte Profile aus Mass Scavenge Extended lassen sich im Raider mit einem Klick übernehmen.
+
 ## Mass Scavenge Extended by Maltox
 
 Massen-Raubzug für Die Stämme mit **eigener Berechnung**. Entstanden als Erweiterung für das Massenraubzug-Skript

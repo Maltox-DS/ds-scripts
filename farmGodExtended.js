@@ -317,7 +317,7 @@ window.FarmGod.Library = (function () {
   };
   const statText = function () {
     return Object.entries(loadStats).map(([k, v]) =>
-      `${k}: ${v.pages} S., ${v.rows ? v.rows + ' Zeilen nach S. 1, ' : ''}${v.kb} KB, laden ${(v.fetch / 1000).toFixed(1)} s, zerlegen ${(v.parse / 1000).toFixed(1)} s, auswerten ${(v.proc / 1000).toFixed(1)} s${v.stopped !== null ? ', Ende bei S. ' + v.stopped : ''}`).join(' · ');
+      `${k}: ${v.pages} S., ${v.rows ? v.rows + ' Zeilen nach S. 1, ' : ''}${v.kb} KB, laden ${(v.fetch / 1000).toFixed(1)} s, zerlegen ${(v.parse / 1000).toFixed(1)} s, auswerten ${(v.proc / 1000).toFixed(1)} s${v.stopped === null ? '' : typeof v.stopped === 'string' ? ', ' + v.stopped : ', Ende bei S. ' + v.stopped}`).join(' · ');
   };
   const timed = function (url, fn, $h) {
     const t = Date.now();
@@ -326,12 +326,16 @@ window.FarmGod.Library = (function () {
     return r;
   };
 
-  const processAllPages = function (url, processorFn) {
+  const processAllPages = function (url, processorFn, opts) {
     let first = url.match('am_farm') || url.match('scavenge_mass') ? 0 : -1;
     return fetchPage(url, first).then(($html) => {
       let next = determineNextPage(first, $html);
       let last = determineNextPage.last;
       let out0 = timed(url, processorFn, $html);
+      if (next !== false && opts && opts.firstOnly) {
+        stat(url).stopped = 'nur S. 1';
+        return out0;
+      }
       if (next === false) return out0;
       let pages = [];
       for (let p = next; p <= last; p++) pages.push(p);
@@ -1384,14 +1388,39 @@ window.FarmGod.Main = (function (Library, Translation) {
           return data;
         }
         cmdWhy = res.why;
+        // [Maltox] Am Handy zeigt das Spiel nur 10 Befehle pro Seite: bei Tausenden laufenden Angriffen wären das
+        // Hunderte Abrufe (über eine Minute). Dort nur die ersten 1.000 (eine Seite) laden und die Farmzüge
+        // ergänzen, die FarmGod auf diesem Gerät selbst geschickt hat und die nach dem letzten davon ankommen.
+        const mobile = $('#mobileHeader').length > 0;
         return lib.processAllPages(
           TribalWars.buildURL('GET', 'overview_villages', {
             mode: 'commands',
             type: 'attack',
             group: 0,
           }),
-          commandsProcessor
-        );
+          commandsProcessor,
+          { firstOnly: mobile }
+        ).then((d) => {
+          const st = lib.loadStats['Befehle'];
+          if (mobile && st && st.stopped === 'nur S. 1') {
+            let lastArr = 0;
+            for (let c in data.commands) data.commands[c].forEach((t) => { if (t > lastArr) lastArr = t; });
+            const own = ownSent();
+            let n = 0;
+            own.forEach(([coord, t]) => {
+              if (t <= lastArr) return;
+              if (!data.commands.hasOwnProperty(coord)) data.commands[coord] = [];
+              data.commands[coord].push(t);
+              if (data.commandUnitsParsed) {
+                if (!data.commandUnits.hasOwnProperty(coord)) data.commandUnits[coord] = [];
+                data.commandUnits[coord].push({});
+              }
+              n++;
+            });
+            cmdWhy = (cmdWhy ? cmdWhy + '; ' : '') + 'Handy: erste 1.000 Befehle + ' + n + ' eigene Farmzüge';
+          }
+          return d;
+        });
       })
       .then((d) => {
         timing.cmds = ((Date.now() - tStart) / 1000).toFixed(1);
@@ -1667,6 +1696,24 @@ window.FarmGod.Main = (function (Library, Translation) {
     return plan;
   };
 
+  // [Maltox] Eigene Farmzüge auf diesem Gerät merken (Ziel, Ankunft) – am Handy ergänzen sie die ersten 1.000 Befehle
+  const OWN_KEY = 'fg_own_sent';
+  function ownSent() {
+    try {
+      const now = Math.round(Date.now() / 1000);
+      return (JSON.parse(localStorage.getItem(OWN_KEY) || '[]') || []).filter((x) => x && x[1] > now - 60);
+    } catch (e) {
+      return [];
+    }
+  }
+  function rememberSent(coord, arrival) {
+    try {
+      const list = ownSent();
+      list.push([coord, arrival]);
+      localStorage.setItem(OWN_KEY, JSON.stringify(list.slice(-6000)));
+    } catch (e) {}
+  }
+
   // [Maltox] Abgeschickte Farmzüge an Sentinel melden – nur wenn Sentinel auf diesem Gerät eingerichtet ist.
   // Das Spiel zeigt höchstens 1.000 Befehle auf einmal; mit diesen Meldungen kennt Sentinel auch den Rest.
   // Geht nur an den eigenen Sentinel-Server, nie ans Spiel. Gesammelt und alle paar Sekunden gebündelt.
@@ -1703,6 +1750,7 @@ window.FarmGod.Main = (function (Library, Translation) {
       });
   };
   const reportSent = function (coord, arrival) {
+    rememberSent(coord, arrival);
     if (!sentUrl()) return;
     sentQueue.push([coord, arrival]);
     clearTimeout(sentTimer);

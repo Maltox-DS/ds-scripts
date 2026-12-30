@@ -648,6 +648,8 @@ window.Reaper.Main = (function (Library, Translation) {
                 $('.optionMaxloot').prop('checked');
               let optionBigLoot =
                 $('.optionBigLoot').prop('checked') || false;
+              let optionUseC =
+                $('.optionUseC').prop('checked') || false;
               let optionNewbarbs =
                 $('.optionNewbarbs').prop('checked') || false;
 
@@ -667,6 +669,7 @@ window.Reaper.Main = (function (Library, Translation) {
                   optionLossesB: optionLossesB,
                   optionMaxloot: optionMaxloot,
                   optionBigLoot: optionBigLoot,
+                  optionUseC: optionUseC,
                   optionNewbarbs: optionNewbarbs,
                 })
               );
@@ -690,7 +693,7 @@ window.Reaper.Main = (function (Library, Translation) {
 
                 let plan = createPlanning(
                   zones,
-                  { maxloot: optionMaxloot, lossesB: optionLossesB, bigLoot: optionBigLoot },
+                  { maxloot: optionMaxloot, lossesB: optionLossesB, bigLoot: optionBigLoot, useC: optionUseC },
                   data
                 );
                 $('.reaperContent').remove();
@@ -966,6 +969,7 @@ window.Reaper.Main = (function (Library, Translation) {
             <div class="fgx-card">
               <div class="fgx-head" data-fgx="opts">Vorlagen &amp; Verluste<span class="fgx-sum"></span></div>
               ${chk('optionMaxloot', options.optionMaxloot, 'Vorlage B bei voller Beute', 'Letzter Angriff hat alles mitgenommen')}
+              ${chk('optionUseC', options.optionUseC, 'Vorlage C nutzen', 'Wo ein Späherbericht da ist: genau die Truppen, die die gespähte Beute tragen')}
               ${chk('optionBigLoot', options.optionBigLoot, 'Vorlage B bei viel Beute', 'Laut Späherbericht mehr als das 1,5-Fache der Tragkraft von A')}
               ${chk('optionLossesB', options.optionLossesB, 'Vorlage B bei Verlusten', 'Gelber und roter Punkt – Dörfer werden automatisch mitgenommen')}
               ${chk('optionLosses', options.optionLosses, 'Dörfer mit Verlusten farmen', 'Gelbe Dörfer nicht aussortieren')}
@@ -1033,7 +1037,7 @@ window.Reaper.Main = (function (Library, Translation) {
       <div class="rp-tiles">
         <div class="rp-tile"><div class="k">Farms</div><b>${plan.counter}</b></div>
         <div class="rp-tile"><div class="k">Dörfer</div><b>${st.targets || 0}</b></div>
-        <div class="rp-tile"><div class="k">davon B</div><b>${st.bCount || 0}</b></div>
+        <div class="rp-tile"><div class="k">davon B / C</div><b>${st.bCount || 0} / ${st.cCount || 0}</b></div>
         <div class="rp-tile"><div class="k">Tragkraft</div><b>${fmt(st.carrySum || 0)}</b></div>
       </div>
       <div class="rp-skip">Nicht eingeplant: ${w.spacing || 0}× Abstand · ${w.troops || 0}× keine Truppen · ${w.range || 0}× außer Reichweite${w.bRunning ? ` · ${w.bRunning}× B unterwegs` : ''}</div>
@@ -1047,7 +1051,7 @@ window.Reaper.Main = (function (Library, Translation) {
             <td><a href="${game_data.link_base_pure}info_village&id=${val.origin.id}">${val.origin.name}</a> <small>${val.origin.coord}</small></td>
             <td><a href="${game_data.link_base_pure}info_village&id=${val.target.id}">${val.target.coord}</a>${val.why ? ` <small>· ${val.why}</small>` : ''}</td>
             <td class="d">${val.fields.toFixed(1)}</td>
-            <td class="f"><a href="#" data-origin="${val.origin.id}" data-target="${val.target.id}" data-template="${val.template.id}" data-coord="${val.target.coord}" data-travel="${val.travel || 0}" data-gap="${val.gap || 0}" data-lossb="${val.lossB ? 1 : 0}" class="reaper_icon farm_icon farm_icon_${val.template.name}" style="margin:auto;"></a></td>
+            <td class="f"><a href="#" data-origin="${val.origin.id}" data-target="${val.target.id}" data-template="${val.template.id}" data-coord="${val.target.coord}" data-travel="${val.travel || 0}" data-gap="${val.gap || 0}" data-lossb="${val.lossB ? 1 : 0}" data-report="${val.template.report || ''}" class="reaper_icon farm_icon farm_icon_${val.template.name}" style="margin:auto;"></a></td>
           </tr>`;
       });
     } else {
@@ -1335,6 +1339,20 @@ window.Reaper.Main = (function (Library, Translation) {
             if (!isNaN(n)) res = (res || 0) + n;
           });
           if (res !== null) entry.res = res;
+          // [Reaper] Vorlage C: Bericht-ID + Truppen, die das Spiel aus dem Späherbericht berechnet
+          let $c = $el.find('a.farm_icon_c').first();
+          if ($c.length && !$c.hasClass('farm_icon_disabled')) {
+            let m = String($c.attr('onclick') || '').match(/sendUnitsFromReport\(\s*this\s*,\s*\d+\s*,\s*(\d+)/);
+            let fc = null;
+            try { fc = JSON.parse($c.attr('data-units-forecast') || 'null'); } catch (e) { fc = null; }
+            if (m && fc) {
+              let units = {};
+              Object.keys(fc).forEach((u) => { let n = parseInt(fc[u]) || 0; if (n > 0) units[u] = n; });
+              if (Object.keys(units).length) entry.c = { report: parseInt(m[1]), units: units };
+            }
+            let rm = String($c.attr('data-title') || '').match(/ressources[\s\S]*?<\/span>\s*([\d.]+)/);
+            if (rm) entry.res = parseInt(rm[1].replace(/\./g, '')) || entry.res;
+          }
           return entry;
         });
 
@@ -1630,7 +1648,10 @@ window.Reaper.Main = (function (Library, Translation) {
         if (lossB) { tpl = 'b'; why = 'Verluste'; }
         else if (opts.maxloot && f.max_loot) { tpl = 'b'; why = 'volle Beute'; }
         else if (opts.bigLoot && res !== null && tB && capB > capA && res > capA * 1.5) { tpl = 'b'; why = 'viel Beute'; }
-        return { coord, f, lossB, score, tpl, why };
+        // Vorlage C (laut Späherbericht) hat Vorrang vor A/B – außer bei Verlusten
+        let fallback = null;
+        if (opts.useC && !lossB && f.c) { fallback = { tpl, why }; tpl = 'c'; why = 'Späherbericht'; }
+        return { coord, f, lossB, score, tpl, why, fallback };
       })
       .sort((x, y) => (y.lossB - x.lossB) || (y.score - x.score));
 
@@ -1645,6 +1666,7 @@ window.Reaper.Main = (function (Library, Translation) {
     };
     const take = (v, tpl) => {
       if (v.unitMap && tpl.unitMap) for (let u in tpl.unitMap) v.unitMap[u] = (v.unitMap[u] || 0) - tpl.unitMap[u];
+      if (!tpl.units) return;
       let left = lib.subtractArrays(v.units, tpl.units);
       if (left) v.units = left;
     };
@@ -1662,8 +1684,16 @@ window.Reaper.Main = (function (Library, Translation) {
     const list = [];
     const why = { range: 0, troops: 0, spacing: 0, bRunning: 0 };
 
+    const speeds = lib.getUnitSpeeds() || {};
+    const cTemplate = (f) => ({
+      id: null,
+      report: f.c.report,
+      unitMap: f.c.units,
+      units: null,
+      speed: Math.max(...Object.keys(f.c.units).map((u) => speeds[u] || 0)),
+    });
     const tryPlan = (fm) => {
-      const tpl = data.farms.templates[fm.tpl];
+      const tpl = fm.tpl === 'c' ? cTemplate(fm.f) : data.farms.templates[fm.tpl];
       if (!tpl) return 'troops';
       const cands = vill
         .map((o) => ({ o, d: lib.getDistance(o.coord, fm.coord) }))
@@ -1697,7 +1727,7 @@ window.Reaper.Main = (function (Library, Translation) {
           origin: { coord: o.coord, name: o.v.name, id: o.v.id },
           target: { coord: fm.coord, id: fm.f.id },
           fields: d,
-          template: { name: fm.tpl, id: tpl.id },
+          template: { name: fm.tpl, id: tpl.id, report: tpl.report || null },
           travel,
           gap,
           lossB: fm.lossB,
@@ -1715,6 +1745,13 @@ window.Reaper.Main = (function (Library, Translation) {
       const next = [];
       active.forEach((fm) => {
         let r = tryPlan(fm);
+        // C ging nicht (Truppen fehlen) -> mit der Vorlage, die es ohne C geworden wäre
+        if (r === 'troops' && fm.tpl === 'c' && fm.fallback) {
+          fm.tpl = fm.fallback.tpl;
+          fm.why = fm.fallback.why;
+          fm.fallback = null;
+          r = tryPlan(fm);
+        }
         // B war nur wegen (viel/voller) Beute gedacht und kein Dorf kann B stellen -> dann eben A
         if (r === 'troops' && fm.tpl === 'b' && !fm.lossB && data.farms.templates.a) {
           fm.tpl = 'a';
@@ -1732,7 +1769,11 @@ window.Reaper.Main = (function (Library, Translation) {
     return {
       counter: list.length,
       list,
-      stats: { farms: farms.length, targets, carrySum, why, bCount: list.filter((x) => x.template.name === 'b').length },
+      stats: {
+        farms: farms.length, targets, carrySum, why,
+        bCount: list.filter((x) => x.template.name === 'b').length,
+        cCount: list.filter((x) => x.template.name === 'c').length,
+      },
     };
   };
 
@@ -1833,17 +1874,21 @@ window.Reaper.Main = (function (Library, Translation) {
       Accountmanager.farm.last_click = n;
       let $pb = $('#ReaperProgressbar');
 
+      // [Reaper] Vorlage C: das Spiel berechnet die Truppen selbst aus dem Bericht
+      let report = parseInt($this.data('report')) || 0;
       TribalWars.post(
-        Accountmanager.send_units_link.replace(
+        (report ? Accountmanager.send_units_link_from_report : Accountmanager.send_units_link).replace(
           /village=(\d+)/,
           'village=' + $this.data('origin')
         ),
         null,
-        {
-          target: $this.data('target'),
-          template_id: $this.data('template'),
-          source: $this.data('origin'),
-        },
+        report
+          ? { report_id: report }
+          : {
+            target: $this.data('target'),
+            template_id: $this.data('template'),
+            source: $this.data('origin'),
+          },
         function (r) {
           sendErrors = 0;
           // [Maltox] Tatsächliche Ankunft merken

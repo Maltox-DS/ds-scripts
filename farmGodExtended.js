@@ -313,11 +313,11 @@ window.FarmGod.Library = (function () {
   const loadStats = {};
   const stat = function (url) {
     const k = /am_farm/.test(url) ? 'Farm' : /mode=commands/.test(url) ? 'Befehle' : /mode=combined/.test(url) ? 'Dörfer' : 'Sonst';
-    return loadStats[k] || (loadStats[k] = { pages: 0, kb: 0, fetch: 0, parse: 0, proc: 0 });
+    return loadStats[k] || (loadStats[k] = { pages: 0, kb: 0, fetch: 0, parse: 0, proc: 0, rows: 0, stopped: null });
   };
   const statText = function () {
     return Object.entries(loadStats).map(([k, v]) =>
-      `${k}: ${v.pages} S., ${v.kb} KB, laden ${(v.fetch / 1000).toFixed(1)} s, zerlegen ${(v.parse / 1000).toFixed(1)} s, auswerten ${(v.proc / 1000).toFixed(1)} s`).join(' · ');
+      `${k}: ${v.pages} S., ${v.rows ? v.rows + ' Zeilen nach S. 1, ' : ''}${v.kb} KB, laden ${(v.fetch / 1000).toFixed(1)} s, zerlegen ${(v.parse / 1000).toFixed(1)} s, auswerten ${(v.proc / 1000).toFixed(1)} s${v.stopped !== null ? ', Ende bei S. ' + v.stopped : ''}`).join(' · ');
   };
   const timed = function (url, fn, $h) {
     const t = Date.now();
@@ -337,17 +337,32 @@ window.FarmGod.Library = (function () {
       for (let p = next; p <= last; p++) pages.push(p);
       if (!pages.length) pages.push(next);
       let results = new Array(pages.length);
-      let idx = 0;
+      let idx = 0, stop = false, firstRows = {};
+      // [Maltox] Am Handy stimmt die gelesene Seitenzahl nicht (es kamen 467 Seiten / 68 MB statt ~40):
+      // aufhören, sobald eine Seite leer ist oder dieselben Zeilen wie eine andere zeigt (Seite hinter dem Ende)
+      const rowsOf = ($h) => $h.find('#scavenge_mass_screen').length > 0
+        ? $h.find('tr[id*="scavenge_village"]')
+        : $h.find('tr.row_a, tr.row_ax, tr.row_b, tr.row_bx');
       const worker = function () {
-        if (idx >= pages.length || window.FarmGod.botStop) return Promise.resolve();
+        if (stop || idx >= pages.length || window.FarmGod.botStop) return Promise.resolve();
         let k = idx++;
         return fetchPage(url, pages[k]).then(($h) => {
-          results[k] = $h;
+          const rows = rowsOf($h);
+          const sig = rows.length ? (rows.first().text() + '|' + rows.last().text()).replace(/\s+/g, ' ') : '';
+          if (!rows.length || firstRows[sig] !== undefined) {
+            stop = true;
+            stat(url).stopped = pages[k];
+          } else {
+            firstRows[sig] = k;
+            results[k] = $h;
+            stat(url).rows += rows.length;
+          }
           return worker();
         });
       };
       let workers = [];
       for (let w = 0; w < Math.min(POOL, pages.length); w++) workers.push(worker());
+      // (höchstens POOL-1 Seiten werden nach dem Ende noch abgerufen – sie laufen schon, wenn die leere Seite ankommt)
       return Promise.all(workers).then(() => {
         // in Seitenreihenfolge verarbeiten, wie vorher
         let out = out0;

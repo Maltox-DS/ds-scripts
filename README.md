@@ -141,11 +141,11 @@ Funktioniert auch in der Handy-Ansicht (Dörfer kommen dann von der Seite Marktp
 
 ### Schnellleiste (auch am Handy)
 
-Dasselbe Skript wie oben, nur über die Schnellleiste gestartet. Der Eintrag fragt bei GitHub den neuesten Stand ab
-und lädt genau den – so kommen Updates sofort an (jsDelivr merkt sich `@main` sonst bis zu 12 Stunden):
+Dasselbe Skript wie oben, nur über die Schnellleiste gestartet. Das Skript lädt sich dabei selbst in der neuesten
+Version nach (jsDelivr merkt sich `@main` sonst bis zu 12 Stunden), Updates kommen also sofort an:
 
 ```
-javascript:$.getJSON('https://api.github.com/repos/Maltox-DS/ds-scripts/commits/main',function(c){$.getScript('https://cdn.jsdelivr.net/gh/Maltox-DS/ds-scripts@'+c.sha+'/rohstoffeAnfordernButtons.js')}).fail(function(){$.getScript('https://cdn.jsdelivr.net/gh/Maltox-DS/ds-scripts@main/rohstoffeAnfordernButtons.js')});void 0;
+javascript:$.getScript('https://cdn.jsdelivr.net/gh/Maltox-DS/ds-scripts@main/rohstoffeAnfordernButtons.js');void 0;
 ```
 
 - Im **Adelshof**: die Leiste mit Münzen, AG und freier Menge erscheint – die Seite bleibt, wo sie ist.

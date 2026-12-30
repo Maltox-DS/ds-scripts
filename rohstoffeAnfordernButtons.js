@@ -1,5 +1,5 @@
 /*
- * Rohstoffe anfordern by Maltox – Buttons im Hauptgebäude und Adelshof (Version 1.18)
+ * Rohstoffe anfordern by Maltox – Buttons im Hauptgebäude und Adelshof (Version 1.19)
  * Wird vom Tampermonkey-Loader rohstoffeAnfordern.user.js geladen:
  *   https://cdn.jsdelivr.net/gh/Maltox-DS/ds-scripts@main/rohstoffeAnfordernButtons.js
  * Oder über die Schnellleiste (auch am Handy) – auf jeder Seite, öffnet dann ein Auswahlfenster:
@@ -18,6 +18,29 @@
 
   var w = window;
   if (!w.game_data || !w.jQuery) return;
+
+  // Selbst-Update: Wurde das Skript über @main gestartet (Schnellleiste), kann jsDelivr bis zu 12 h einen alten
+  // Stand liefern. Dann wird der neueste Commit bei GitHub erfragt und genau dieser Stand nachgeladen.
+  // Über einen Commit-Hash geladen (Tampermonkey-Loader oder dieses Nachladen) läuft es direkt.
+  var mySrc = (document.currentScript && document.currentScript.src) || '';
+  if (!w.__rohAnfFresh && !w.__rohAnfLoaded && /ds-scripts@(?![0-9a-f]{40}\/)/.test(mySrc)) {
+    w.__rohAnfFresh = true;
+    var CDN = 'https://cdn.jsdelivr.net/gh/Maltox-DS/ds-scripts@', FILE = '/rohstoffeAnfordernButtons.js';
+    var again = function () { w.jQuery.getScript(mySrc || CDN + 'main' + FILE); };
+    var loadSha = function (sha) { w.jQuery.getScript(CDN + sha + FILE).fail(again); };
+    var cached = null;
+    try { cached = JSON.parse(localStorage.getItem('rohAnf_sha') || 'null'); } catch (e) { /* egal */ }
+    if (cached && cached.sha && Date.now() - cached.t < 5 * 60 * 1000) { loadSha(cached.sha); return; }
+    w.jQuery.ajax({ url: 'https://api.github.com/repos/Maltox-DS/ds-scripts/commits/main', dataType: 'json', timeout: 4000 })
+      .done(function (c) {
+        if (c && /^[0-9a-f]{40}$/.test(c.sha)) {
+          try { localStorage.setItem('rohAnf_sha', JSON.stringify({ sha: c.sha, t: Date.now() })); } catch (e) { /* egal */ }
+          loadSha(c.sha);
+        } else again();
+      })
+      .fail(again);
+    return;
+  }
   // Schon geladen (z. B. Schnellleiste ein zweites Mal angetippt): nur das Auswahlfenster öffnen
   if (w.__rohAnfLoaded) { if (typeof w.__rohAnfStart === 'function') w.__rohAnfStart(); return; }
   w.__rohAnfLoaded = true;

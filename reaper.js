@@ -606,6 +606,63 @@ window.Reaper.Main = (function (Library, Translation) {
   let liveArrivals = {}; // [Maltox] tatsächliche Ankunftszeiten je Ziel (Sekunden)
   let sendErrors = 0; // [Maltox] Fehler beim Abschicken in Folge
 
+  // [Reaper] Gemeinsame Einstellungen über Sentinel: wer Sentinel eingerichtet hat, holt beim Öffnen die
+  // Einstellungen von dort und schickt sie beim Planen zurück – ändert einer etwas, haben es alle.
+  // Ohne Sentinel (oder wenn Sentinel nicht antwortet) wie bisher nur im eigenen Browser.
+  const settingsSync = {
+    status: '',
+    url: function () {
+      let base = null;
+      try { base = localStorage.getItem('sentinel_fg_url'); } catch (e) {}
+      if (!base || typeof fetch !== 'function') return null;
+      try {
+        const u = new URL(base);
+        const k = u.searchParams.get('k');
+        if (!k) return null;
+        return u.origin + '/api/reaper_settings?k=' + encodeURIComponent(k) + '&world=' + encodeURIComponent(game_data.world);
+      } catch (e) {
+        return null;
+      }
+    },
+    load: function () {
+      const url = this.url();
+      if (!url) { this.status = ''; return Promise.resolve(); }
+      const timeout = new Promise((res) => setTimeout(() => res(null), 3000));
+      const ask = fetch(url, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      return Promise.race([ask, timeout]).then((j) => {
+        if (!j || !j.ok) {
+          this.status = 'Einstellungen: lokal (Sentinel nicht erreichbar)';
+          return;
+        }
+        if (j.settings && typeof j.settings === 'object') {
+          let cur = {};
+          try { cur = JSON.parse(localStorage.getItem('reaper_options')) || {}; } catch (e) {}
+          localStorage.setItem('reaper_options', JSON.stringify(Object.assign(cur, j.settings)));
+          const when = j.ts ? new Date(j.ts * 1000).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+          this.status = 'Einstellungen von Sentinel' + (j.by || when ? ' · zuletzt geändert' + (j.by ? ' von ' + $('<div>').text(j.by).html() : '') + (when ? ' am ' + when : '') : '');
+        } else {
+          this.status = 'Einstellungen von Sentinel · noch keine gespeichert – werden beim Planen übernommen';
+        }
+      });
+    },
+    save: function () {
+      const url = this.url();
+      if (!url) return;
+      let s = null;
+      try { s = JSON.parse(localStorage.getItem('reaper_options')); } catch (e) {}
+      if (!s) return;
+      let by = '';
+      try { by = (game_data.player && game_data.player.name) || ''; } catch (e) {}
+      fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ settings: s, by: by }),
+      }).then((r) => {
+        if (!r.ok) console.warn('Reaper: Einstellungen nicht an Sentinel übertragen (' + r.status + ')');
+      }).catch(() => console.warn('Reaper: Sentinel nicht erreichbar – Einstellungen nur lokal gespeichert'));
+    },
+  };
+
   const init = function () {
     // [Maltox] Beim Start: steht das Rätsel schon da, gar nicht erst loslegen
     if (window.Reaper.botNow()) {
@@ -618,7 +675,7 @@ window.Reaper.Main = (function (Library, Translation) {
       game_data.features.FarmAssistent.active
     ) {
       if (game_data.screen == 'am_farm') {
-        $.when(buildOptions()).then((html) => {
+        settingsSync.load().then(() => buildOptions()).then((html) => {
           Dialog.show('Reaper', html);
           initCollapsibles();
 
@@ -673,6 +730,7 @@ window.Reaper.Main = (function (Library, Translation) {
                   optionNewbarbs: optionNewbarbs,
                 })
               );
+              settingsSync.save();
 
               $('.optionsContent').html(
                 UI.Throbber[0].outerHTML + '<br><br>'
@@ -950,6 +1008,7 @@ window.Reaper.Main = (function (Library, Translation) {
         </style>
         <div class="fgx">
           <h3><span class="rp-dot"></span>Reaper <span style="font:400 13px Inter,sans-serif;color:#93A3B8;">by Maltox</span></h3>
+          ${settingsSync.status ? `<div style="margin:-6px 0 12px;font-size:12px;color:#93A3B8;">${settingsSync.status}</div>` : ''}
           <div class="optionsContent">
             ${checkboxError || templateError
               ? `<div class="info_box" style="line-height:15px;font-size:10px;text-align:left;margin-bottom:8px;"><p style="margin:0 5px;">${t.options.warning}<br><img src="${t.options.filterImage}" style="width:100%;"></p></div>`

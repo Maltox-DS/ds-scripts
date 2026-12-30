@@ -626,6 +626,7 @@ window.Reaper.Main = (function (Library, Translation) {
     },
     load: function () {
       const url = this.url();
+      this.ok = false;
       if (!url) { this.status = ''; return Promise.resolve(); }
       const timeout = new Promise((res) => setTimeout(() => res(null), 3000));
       const ask = fetch(url, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
@@ -637,10 +638,14 @@ window.Reaper.Main = (function (Library, Translation) {
         if (j.settings && typeof j.settings === 'object') {
           let cur = {};
           try { cur = JSON.parse(localStorage.getItem('reaper_options')) || {}; } catch (e) {}
+          // Ältere gespeicherte Form (ohne Bereichsliste): dann aus deren Feldern neu bilden
+          if (!Array.isArray(j.settings.zones)) delete cur.zones;
           localStorage.setItem('reaper_options', JSON.stringify(Object.assign(cur, j.settings)));
+          this.ok = true;
           const when = j.ts ? new Date(j.ts * 1000).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
           this.status = 'Einstellungen von Sentinel' + (j.by || when ? ' · zuletzt geändert' + (j.by ? ' von ' + $('<div>').text(j.by).html() : '') + (when ? ' am ' + when : '') : '');
         } else {
+          this.ok = true;
           this.status = 'Einstellungen von Sentinel · noch keine gespeichert – werden beim Planen übernommen';
         }
       });
@@ -686,48 +691,43 @@ window.Reaper.Main = (function (Library, Translation) {
               // [Maltox] Zahlen auch mit Komma akzeptieren
               let num = (sel) =>
                 parseFloat(String($(sel).val()).replace(',', '.'));
-              let optionMin1 = num('.optionMin1');
-              let optionDistance = num('.optionDistance');
-              let optionTime = num('.optionTime');
-              let optionMin2 = num('.optionMin2');
-              let optionDistance2 = num('.optionDistance2');
-              let optionTime2 = num('.optionTime2');
-              // [Maltox] Eigene Zeit, wenn die Beute beim letzten Angriff voll war
-              let optionTimeFull1 = num('.optionTimeFull1');
-              let optionTimeFull2 = num('.optionTimeFull2');
               let keep = (v, d) => (isNaN(v) ? d : v);
-              let optionLosses =
-                $('.optionLosses').prop('checked');
-              // [Maltox] Bei Verlusten (gelber Punkt) mit Vorlage B farmen
-              let optionLossesB =
-                $('.optionLossesB').prop('checked') || false;
-              let optionMaxloot =
-                $('.optionMaxloot').prop('checked');
-              let optionBigLoot =
-                $('.optionBigLoot').prop('checked') || false;
-              let optionUseC =
-                $('.optionUseC').prop('checked') || false;
-              let optionNewbarbs =
-                $('.optionNewbarbs').prop('checked') || false;
+              // [Maltox] Beliebig viele Bereiche: von–bis Felder, Abstand, Abstand bei voller Beute
+              let zones = $('.rp-zone')
+                .map((k, el) => {
+                  let $z = $(el);
+                  let g = (c) => parseFloat(String($z.find(c).val()).replace(',', '.'));
+                  let full = g('.zFull');
+                  return { min: keep(g('.zMin'), 0), max: g('.zMax'), time: keep(g('.zTime'), 0), timeFull: isNaN(full) ? null : full };
+                })
+                .get()
+                .filter((z) => !isNaN(z.max) && z.max > z.min)
+                .sort((a, b) => a.min - b.min);
+              let optionLossesYellowB = $('.optionLossesYellowB').prop('checked') || false;
+              let optionLossesRedB = $('.optionLossesRedB').prop('checked') || false;
+              let optionLosses = $('.optionLosses').prop('checked') || false;
+              let optionMaxloot = $('.optionMaxloot').prop('checked');
+              let optionBigLoot = $('.optionBigLoot').prop('checked') || false;
+              let optionUseC = $('.optionUseC').prop('checked') || false;
+              let optionNewbarbs = $('.optionNewbarbs').prop('checked') || false;
+
+              if (!zones.length) {
+                UI.ErrorMessage('Bitte mindestens einen Bereich mit „bis“ größer als „von“ angeben.');
+                return;
+              }
 
               localStorage.setItem(
                 'reaper_options',
                 JSON.stringify({
-                  optionGroup: optionGroup,
-                  optionMin1: keep(optionMin1, 0),
-                  optionDistance: optionDistance,
-                  optionTime: optionTime,
-                  optionMin2: keep(optionMin2, ''),
-                  optionDistance2: keep(optionDistance2, ''),
-                  optionTime2: keep(optionTime2, 30),
-                  optionTimeFull1: keep(optionTimeFull1, ''),
-                  optionTimeFull2: keep(optionTimeFull2, ''),
-                  optionLosses: optionLosses,
-                  optionLossesB: optionLossesB,
-                  optionMaxloot: optionMaxloot,
-                  optionBigLoot: optionBigLoot,
-                  optionUseC: optionUseC,
-                  optionNewbarbs: optionNewbarbs,
+                  optionGroup,
+                  zones,
+                  optionLosses,
+                  optionLossesYellowB,
+                  optionLossesRedB,
+                  optionMaxloot,
+                  optionBigLoot,
+                  optionUseC,
+                  optionNewbarbs,
                 })
               );
               settingsSync.save();
@@ -738,20 +738,13 @@ window.Reaper.Main = (function (Library, Translation) {
               getData(
                 optionGroup,
                 optionNewbarbs,
-                optionLosses,
-                optionLossesB
+                { yellow: optionLosses || optionLossesYellowB, red: optionLossesRedB }
               ).then((data) => {
                 Dialog.close();
 
-                // [Maltox] Zwei Bereiche: jeweils von–bis Felder mit eigener Zeit
-                let zones = [
-                  { min: keep(optionMin1, 0), max: optionDistance, time: keep(optionTime, 0), timeFull: optionTimeFull1 },
-                  { min: keep(optionMin2, 0), max: optionDistance2, time: keep(optionTime2, 0), timeFull: optionTimeFull2 },
-                ].filter((z) => !isNaN(z.max) && z.max > z.min);
-
                 let plan = createPlanning(
                   zones,
-                  { maxloot: optionMaxloot, lossesB: optionLossesB, bigLoot: optionBigLoot, useC: optionUseC },
+                  { maxloot: optionMaxloot, yellowB: optionLossesYellowB, redB: optionLossesRedB, bigLoot: optionBigLoot, useC: optionUseC },
                   data
                 );
                 $('.reaperContent').remove();
@@ -799,44 +792,71 @@ window.Reaper.Main = (function (Library, Translation) {
   // [Maltox] Am Handy: Kästen einklappbar (standardmäßig zu), Kurzinfo im Kopf
   const initCollapsibles = function () {
     let $root = $('.fgx');
-    let isMobile =
-      $('#mobileHeader').length > 0 || window.innerWidth <= 600;
-    if (!isMobile || !$root.length) return;
-    $root.addClass('fgx-mobile');
+    if (!$root.length) return;
+    let isMobile = $('#mobileHeader').length > 0 || window.innerWidth <= 600;
 
-    let v = (cls) => String($root.find(cls).val() ?? '').trim();
-    let zoneSum = (min, max, time, full) =>
-      max === ''
-        ? 'aus'
-        : `${min || 0}–${max} F · ${time || 0}${full !== '' ? '/' + full : ''} min`;
+    // [Maltox] Bereiche: nummerieren, hinzufügen, entfernen
+    let renumber = () => {
+      let $z = $root.find('.rp-zone');
+      $z.each((i, el) => $(el).find('.rp-zn').text(i + 1));
+      $z.find('.rp-x').prop('disabled', $z.length <= 1).css('visibility', $z.length <= 1 ? 'hidden' : '');
+    };
+    $root.on('click', '.rp-add', () => {
+      let $last = $root.find('.rp-zone').last();
+      let from = parseFloat(String($last.find('.zMax').val()).replace(',', '.'));
+      let $row = $(window.Reaper._zoneRow({ min: isNaN(from) ? 0 : from, max: '', time: '', timeFull: '' }));
+      $root.find('.rp-zones').append($row);
+      renumber();
+      update();
+      $row.find('.zMax').trigger('focus');
+    });
+    $root.on('click', '.rp-x', function () {
+      if ($root.find('.rp-zone').length > 1) $(this).closest('.rp-zone').remove();
+      renumber();
+      update();
+    });
+    // „Gelbe sonst normal farmen“ ist egal, wenn Gelb ohnehin mit B läuft
+    let syncLoss = () => {
+      let y = $root.find('.optionLossesYellowB').prop('checked');
+      $root.find('.optionLosses').prop('disabled', y).closest('.fgx-check').css('opacity', y ? 0.5 : '');
+    };
+    $root.on('change', '.optionLossesYellowB', syncLoss);
+
     let update = () => {
+      let zones = $root.find('.rp-zone').map((i, el) => {
+        let v = (c) => String($(el).find(c).val() ?? '').trim();
+        return v('.zMax') === '' ? null : `${v('.zMin') || 0}–${v('.zMax')}`;
+      }).get();
+      let on = (sel) => $root.find(sel + ' input:checked').length;
       let sums = {
         general: $root.find('.optionGroup option:selected').text(),
-        tpl: '',
-        zone1: zoneSum(v('.optionMin1'), v('.optionDistance'), v('.optionTime'), v('.optionTimeFull1')),
-        zone2: zoneSum(v('.optionMin2'), v('.optionDistance2'), v('.optionTime2'), v('.optionTimeFull2')),
-        opts: (() => {
-          let n = $root.find('.fgx-check input:checked').length;
-          return n ? `${n} aktiv` : 'keine';
-        })(),
+        zones: zones.length ? zones.join(' · ') + ' F' : 'keine',
+        opts: on('.fgx-card:has([data-fgx="opts"])') + ' aktiv',
+        loss: [
+          $root.find('.optionLossesYellowB').prop('checked') ? 'Gelb B' : $root.find('.optionLosses').prop('checked') ? 'Gelb A' : '',
+          $root.find('.optionLossesRedB').prop('checked') ? 'Rot B' : '',
+        ].filter(Boolean).join(' · ') || 'auslassen',
       };
       $root.find('.fgx-head[data-fgx]').each((i, el) => {
         $(el).find('.fgx-sum').text(sums[$(el).data('fgx')] || '');
       });
     };
+    renumber();
+    syncLoss();
+    $root.on('input change', 'input, select', update);
+    update();
 
+    if (!isMobile) return;
+    $root.addClass('fgx-mobile');
     // Farmvorlagen bleiben offen (klein + nützlich), der Rest startet eingeklappt
     $root
       .find('.fgx-head[data-fgx]')
       .not('[data-fgx="tpl"]')
       .closest('.fgx-card')
       .addClass('fgx-closed');
-
     $root.on('click', '.fgx-head[data-fgx]', function () {
       $(this).closest('.fgx-card').toggleClass('fgx-closed');
     });
-    $root.on('input change', 'input, select', update);
-    update();
   };
 
   const bindEventHandlers = function () {
@@ -870,8 +890,34 @@ window.Reaper.Main = (function (Library, Translation) {
       });
   };
 
+  // [Maltox] Einstellungen in die neue Form bringen: beliebig viele Bereiche,
+  // Vorlage B getrennt für gelbe und rote Berichte. Alte Einstellungen werden übernommen.
+  const normalizeOptions = function (o) {
+    o = Object.assign({}, o || {});
+    let n = (v) => (v === '' || v == null || isNaN(parseFloat(v)) ? null : parseFloat(v));
+    if (!Array.isArray(o.zones)) {
+      let z = [];
+      let add = (min, max, time, full) => {
+        if (n(max) !== null && n(max) > (n(min) || 0))
+          z.push({ min: n(min) || 0, max: n(max), time: n(time) ?? 0, timeFull: n(full) });
+      };
+      add(o.optionMin1, o.optionDistance ?? 25, o.optionTime ?? 10, o.optionTimeFull1);
+      add(o.optionMin2, o.optionDistance2, o.optionTime2 ?? 30, o.optionTimeFull2);
+      o.zones = z.length ? z : [{ min: 0, max: 25, time: 10, timeFull: null }];
+    }
+    o.zones = o.zones
+      .map((z) => ({ min: n(z.min) || 0, max: n(z.max), time: n(z.time) ?? 0, timeFull: n(z.timeFull) }))
+      .filter((z) => z.max !== null && z.max > z.min)
+      .sort((a, b) => a.min - b.min);
+    if (o.optionLossesYellowB === undefined) o.optionLossesYellowB = !!o.optionLossesB;
+    if (o.optionLossesRedB === undefined) o.optionLossesRedB = !!o.optionLossesB;
+    ['optionMin1','optionDistance','optionTime','optionMin2','optionDistance2','optionTime2','optionTimeFull1','optionTimeFull2','optionLossesB']
+      .forEach((k) => delete o[k]);
+    return o;
+  };
+
   const buildOptions = function () {
-    let options = JSON.parse(localStorage.getItem('reaper_options')) || {
+    let options = normalizeOptions(JSON.parse(localStorage.getItem('reaper_options')) || {
       optionGroup: 0,
       optionMin1: 0,
       optionDistance: 25,
@@ -885,7 +931,7 @@ window.Reaper.Main = (function (Library, Translation) {
       optionLossesB: false,
       optionMaxloot: true,
       optionNewbarbs: true,
-    };
+    });
     let checkboxSettings = [false, true, true, true, false];
     let checkboxError = $('#plunder_list_filters')
       .find('input[type="checkbox"]')
@@ -930,29 +976,22 @@ window.Reaper.Main = (function (Library, Translation) {
         }
 
         // [Maltox] Neues, mobilfreundliches Einstellungsfenster
-        let chk = (cls, on, label, hint = '') => `
+        let chk = (cls, on, label, hint = '', dot = '') => `
           <label class="fgx-check">
-            <input type="checkbox" class="${cls}" ${on ? 'checked' : ''}>
-            <span><b>${label}</b>${hint ? `<small>${hint}</small>` : ''}</span>
+            <span class="rp-txt">${dot ? `<i class="rp-cdot rp-cdot-${dot}"></i>` : ''}<span><b>${label}</b>${hint ? `<small>${hint}</small>` : ''}</span></span>
+            <input type="checkbox" class="rp-switch ${cls}" ${on ? 'checked' : ''}>
           </label>`;
         let num = (cls, val, ph = '') =>
           `<input type="text" inputmode="decimal" autocomplete="off" class="fgx-num ${cls}" value="${val ?? ''}" placeholder="${ph}">`;
-        let zone = (nr, minCls, minVal, maxCls, maxVal, timeCls, timeVal, sub, fullCls, fullVal) => `
-          <div class="fgx-card">
-            <div class="fgx-head" data-fgx="zone${nr}">Bereich ${nr}<span class="fgx-sum"></span></div>
-            <div class="fgx-row">
-              <span class="fgx-label">Entfernung (Felder)${sub ? `<small class="fgx-hint">${sub}</small>` : ''}</span>
-              <span class="fgx-range">${num(minCls, minVal, 'von')}<em>bis</em>${num(maxCls, maxVal, 'bis')}</span>
-            </div>
-            <div class="fgx-row">
-              <span class="fgx-label">Min. zwischen Farms</span>
-              <span class="fgx-range">${num(timeCls, timeVal, 'Min.')}<em>min</em></span>
-            </div>
-            <div class="fgx-row">
-              <span class="fgx-label">… bei voller Beute<small class="fgx-hint">leer = wie oben</small></span>
-              <span class="fgx-range">${num(fullCls, fullVal, '–')}<em>min</em></span>
-            </div>
+        let zoneRow = (z) => `
+          <div class="rp-zone">
+            <span class="rp-zn"></span>
+            <span class="rp-zf"><small>Felder</small><span class="fgx-range">${num('zMin', z.min ?? 0, '0')}<em>–</em>${num('zMax', z.max ?? '', 'bis')}</span></span>
+            <span class="rp-zf"><small>Abstand</small><span class="fgx-range">${num('zTime', z.time ?? '', '0')}<em>min</em></span></span>
+            <span class="rp-zf"><small>volle Beute</small><span class="fgx-range">${num('zFull', z.timeFull ?? '', '–')}<em>min</em></span></span>
+            <button type="button" class="rp-x" title="Bereich entfernen">×</button>
           </div>`;
+        window.Reaper._zoneRow = zoneRow;
 
         return `<style>
           /* Reaper – Sentinel-Optik (dunkel, Messing-Akzent) */
@@ -988,7 +1027,7 @@ window.Reaper.Main = (function (Library, Translation) {
           .fgx-num:focus{outline:2px solid var(--brass);outline-offset:1px;}
           .fgx select{max-width:100%;padding:7px 8px;font:14px Inter,sans-serif;border-radius:8px;background:var(--paper-2);color:var(--ink);border:1px solid var(--line-2);}
           .fgx-check{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-top:1px solid var(--line);cursor:pointer;}
-          .fgx-check input{width:18px;height:18px;margin:1px 0 0;flex:0 0 auto;accent-color:var(--brass);}
+          .fgx-check input:not(.rp-switch){width:18px;height:18px;margin:1px 0 0;flex:0 0 auto;accent-color:var(--brass);}
           .fgx-check b{font-weight:500;display:block;color:var(--ink);}
           .fgx-check small{display:block;color:var(--muted);font-size:11px;margin-top:2px;}
           .fgx-tpls{padding:8px 12px;display:flex;flex-direction:column;gap:6px;}
@@ -1000,15 +1039,53 @@ window.Reaper.Main = (function (Library, Translation) {
           .fgx .optionButton{display:block;width:100%;min-height:44px;padding:10px 14px;margin-top:6px;border:0!important;border-radius:10px!important;
             background:var(--brass)!important;color:var(--brass-ink)!important;font:600 15px Inter,sans-serif!important;text-shadow:none!important;box-shadow:none!important;cursor:pointer;}
           .fgx .info_box{background:#2A1716!important;border:1px solid #5C2A26!important;color:#E6B3AE!important;border-radius:12px;}
+          .fgx h3 .rp-by{font:400 13px Inter,sans-serif;color:var(--muted);}
+          .rp-sync{display:inline-flex;align-items:center;gap:6px;margin:-4px 0 12px;padding:4px 10px;border-radius:999px;
+            background:var(--paper);border:1px solid var(--line);font-size:12px;color:var(--muted);}
+          .rp-sync i{width:7px;height:7px;border-radius:50%;background:var(--muted);}
+          .rp-sync.on i{background:var(--ok);box-shadow:0 0 0 3px rgba(91,201,138,.18);}
+          .fgx-check{justify-content:space-between;align-items:center;}
+          .rp-txt{display:flex;align-items:flex-start;gap:10px;}
+          .rp-cdot{flex:0 0 auto;width:10px;height:10px;border-radius:50%;margin-top:4px;}
+          .rp-cdot-yellow{background:#F0A63A;} .rp-cdot-red{background:var(--bad);}
+          .fgx-check input.rp-switch{appearance:none;-webkit-appearance:none;width:38px!important;height:22px!important;margin:0;flex:0 0 auto;
+            border-radius:999px;background:var(--line-2);position:relative;cursor:pointer;transition:background .15s;}
+          .fgx-check input.rp-switch::after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;
+            background:#C9D3DF;transition:transform .15s;}
+          .fgx-check input.rp-switch:checked{background:var(--brass);}
+          .fgx-check input.rp-switch:checked::after{transform:translateX(16px);background:var(--brass-ink);}
+          .fgx-check input.rp-switch:disabled{opacity:.35;cursor:default;}
+          .rp-sec{padding:8px 12px 2px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);border-top:1px solid var(--line);}
+          .fgx-head + .rp-sec{border-top:0;}
+          .rp-zones{padding:4px 0;}
+          .rp-zone{display:grid;grid-template-columns:24px 1.3fr 1fr 1fr 28px;align-items:end;gap:8px;padding:8px 12px;border-top:1px solid var(--line);}
+          .rp-zone:first-child{border-top:0;}
+          .rp-zn{align-self:center;width:22px;height:22px;line-height:22px;text-align:center;border-radius:6px;background:var(--paper-2);
+            border:1px solid var(--line-2);font:600 12px "Space Grotesk",sans-serif;color:var(--brass);}
+          .rp-zf small{display:block;font-size:11px;color:var(--muted);margin-bottom:3px;}
+          .rp-zf .fgx-num{width:52px;}
+          .rp-x{align-self:center;width:28px;height:28px;border-radius:8px;border:1px solid var(--line-2);background:transparent;color:var(--muted);
+            font:16px/1 Inter,sans-serif;cursor:pointer;padding:0;}
+          .rp-x:hover{color:var(--bad);border-color:var(--bad);}
+          .rp-add{display:block;width:calc(100% - 24px);margin:4px 12px 12px;padding:8px;border-radius:10px;border:1px dashed var(--line-2);
+            background:transparent;color:var(--brass);font:500 13px Inter,sans-serif;cursor:pointer;}
+          .rp-add:hover{border-color:var(--brass);background:var(--brass-soft);}
+          .rp-zhint{padding:0 12px 10px;font-size:11px;color:var(--muted);}
           @media (max-width:480px){
+            .rp-zone{grid-template-columns:24px 1fr 1fr 28px;}
+            .rp-zone .rp-zf:nth-child(2){grid-column:2 / 4;grid-row:1;}
+            .rp-zone .rp-zf:nth-child(3){grid-column:2;grid-row:2;}
+            .rp-zone .rp-zf:nth-child(4){grid-column:3;grid-row:2;}
+            .rp-zone .rp-x{grid-column:4;grid-row:1;}
+            .rp-zf .fgx-num{width:60px;}
             .fgx{font-size:14px;}
             .fgx-num{width:66px;font-size:16px;}
-            .fgx-check input{width:22px;height:22px;}
+            .fgx-check input:not(.rp-switch){width:22px;height:22px;}
           }
         </style>
         <div class="fgx">
-          <h3><span class="rp-dot"></span>Reaper <span style="font:400 13px Inter,sans-serif;color:#93A3B8;">by Maltox</span></h3>
-          ${settingsSync.status ? `<div style="margin:-6px 0 12px;font-size:12px;color:#93A3B8;">${settingsSync.status}</div>` : ''}
+          <h3><span class="rp-dot"></span>Reaper <span class="rp-by">by Maltox</span></h3>
+          ${settingsSync.status ? `<div class="rp-sync ${settingsSync.ok ? 'on' : ''}"><i></i>${settingsSync.status}</div>` : ''}
           <div class="optionsContent">
             ${checkboxError || templateError
               ? `<div class="info_box" style="line-height:15px;font-size:10px;text-align:left;margin-bottom:8px;"><p style="margin:0 5px;">${t.options.warning}<br><img src="${t.options.filterImage}" style="width:100%;"></p></div>`
@@ -1023,18 +1100,26 @@ window.Reaper.Main = (function (Library, Translation) {
             ${templatesHtml
               ? `<div class="fgx-card"><div class="fgx-head" data-fgx="tpl">Farmvorlagen<span class="fgx-sum"></span></div><div class="fgx-tpls">${templatesHtml}</div></div>`
               : ''}
-            ${zone(1, 'optionMin1', options.optionMin1 ?? 0, 'optionDistance', options.optionDistance, 'optionTime', options.optionTime, '', 'optionTimeFull1', options.optionTimeFull1 ?? '')}
-            ${zone(2, 'optionMin2', options.optionMin2 ?? '', 'optionDistance2', options.optionDistance2 ?? '', 'optionTime2', options.optionTime2 ?? 30, 'leer lassen = aus', 'optionTimeFull2', options.optionTimeFull2 ?? '')}
             <div class="fgx-card">
-              <div class="fgx-head" data-fgx="opts">Vorlagen &amp; Verluste<span class="fgx-sum"></span></div>
+              <div class="fgx-head" data-fgx="zones">Bereiche<span class="fgx-sum"></span></div>
+              <div class="rp-zones">${options.zones.map(zoneRow).join('')}</div>
+              <button type="button" class="rp-add">+ Bereich hinzufügen</button>
+              <div class="rp-zhint">Abstand = Minuten zwischen zwei Angriffen auf dasselbe Dorf. „volle Beute“ leer = wie Abstand.</div>
+            </div>
+            <div class="fgx-card">
+              <div class="fgx-head" data-fgx="opts">Vorlagen<span class="fgx-sum"></span></div>
+              ${chk('optionUseC', options.optionUseC, 'Vorlage C nutzen', 'Wo ein Späherbericht da ist: genau die Truppen für die gespähte Beute')}
               ${chk('optionMaxloot', options.optionMaxloot, 'Vorlage B bei voller Beute', 'Letzter Angriff hat alles mitgenommen')}
-              ${chk('optionUseC', options.optionUseC, 'Vorlage C nutzen', 'Wo ein Späherbericht da ist: genau die Truppen, die die gespähte Beute tragen')}
               ${chk('optionBigLoot', options.optionBigLoot, 'Vorlage B bei viel Beute', 'Laut Späherbericht mehr als das 1,5-Fache der Tragkraft von A')}
-              ${chk('optionLossesB', options.optionLossesB, 'Vorlage B bei Verlusten', 'Gelber und roter Punkt – Dörfer werden automatisch mitgenommen')}
-              ${chk('optionLosses', options.optionLosses, 'Dörfer mit Verlusten farmen', 'Gelbe Dörfer nicht aussortieren')}
               ${game_data.market == 'nl'
                 ? chk('optionNewbarbs', options.optionNewbarbs, t.options.newbarbs)
                 : ''}
+            </div>
+            <div class="fgx-card">
+              <div class="fgx-head" data-fgx="loss">Verluste<span class="fgx-sum"></span></div>
+              ${chk('optionLossesYellowB', options.optionLossesYellowB, 'Gelber Bericht → Vorlage B', 'Teilverluste: mit B statt A/C angreifen', 'yellow')}
+              ${chk('optionLosses', options.optionLosses, 'Gelbe sonst normal farmen', 'Ohne B: gelbe Dörfer nicht aussortieren, sondern mit A/C', 'yellow')}
+              ${chk('optionLossesRedB', options.optionLossesRedB, 'Roter Bericht → Vorlage B', 'Alles verloren: mit B angreifen. Aus = rote Dörfer auslassen', 'red')}
             </div>
             <input type="button" class="btn optionButton" value="Farms planen">
           </div>
@@ -1120,7 +1205,7 @@ window.Reaper.Main = (function (Library, Translation) {
     return html;
   };
 
-  const getData = function (group, newbarbs, losses, lossesB) {
+  const getData = function (group, newbarbs, keepLoss) {
     let data = {
       villages: {},
       commands: {},
@@ -1490,11 +1575,12 @@ window.Reaper.Main = (function (Library, Translation) {
         Object.entries(data.farms.farms).filter(([key, val]) => {
           return (
             !val.hasOwnProperty('color') ||
-            // [Maltox] Mit "Vorlage B bei Verlusten" bleiben gelbe UND rote Dörfer drin
-            lossesB ||
-            (val.color != 'red' &&
-              val.color != 'red_blue' &&
-              (val.color != 'yellow' || losses))
+            // [Maltox] Gelb und Rot getrennt: drin bleibt, was mit A/C oder B gefarmt werden soll
+            (val.color == 'yellow'
+              ? keepLoss.yellow
+              : val.color == 'red' || val.color == 'red_blue'
+              ? keepLoss.red
+              : true)
           );
         })
       );
@@ -1697,7 +1783,9 @@ window.Reaper.Main = (function (Library, Translation) {
     const farms = Object.keys(data.farms.farms)
       .map((coord) => {
         const f = data.farms.farms[coord];
-        const lossB = !!opts.lossesB && LOSS.includes(f.color);
+        const lossB =
+          (!!opts.yellowB && f.color == 'yellow') ||
+          (!!opts.redB && (f.color == 'red' || f.color == 'red_blue'));
         const hours = f.last_report ? Math.max(0, (now - f.last_report) / 3600) : 24;
         const res = f.res != null ? f.res : null;
         // Wert: gespähte Rohstoffe + Zeit seit dem letzten Bericht (volle Beute zählt doppelt)

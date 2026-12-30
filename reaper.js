@@ -1,6 +1,6 @@
 // Reaper by Maltox – eigenes Farm-Skript für Die Stämme (vormals Arbeitstitel FarmPilot)
 // Planung vom Ziel aus (nächstes Dorf mit Truppen), Beute-Priorität, Abstände, B bei Verlusten.
-// Laden, Senden und Oberfläche basieren auf FarmGod von Warre (Kopie von higamy) bzw. FarmGod Extended.
+// Hinweis für Entwickler: Teile des Ladens/Sendens stammen ursprünglich aus FarmGod (Warre).
 // Jeder Farm wird einzeln per Klick/Taste abgeschickt – kein automatisches Senden.
 
 ScriptAPI.register('Reaper', true, 'Warre', 'nl.tribalwars@coma.innogames.de');
@@ -894,49 +894,59 @@ window.Reaper.Main = (function (Library, Translation) {
           </div>`;
 
         return `<style>
-          #popup_box_Reaper{width:520px!important;max-width:96vw!important;box-sizing:border-box;}
-          #popup_box_Reaper .popup_box_content{padding:10px!important;}
-          .fgx{font-size:12px;text-align:left;color:#3e2a0c;}
-          .fgx h3{margin:0 0 4px;text-align:center;font-size:16px;}
-          .fgx-sub{text-align:center;font-size:11px;color:#7d510f;margin-bottom:10px;}
-          .fgx-card{background:#f4e4bc;border:1px solid #c1a264;border-radius:6px;margin-bottom:8px;overflow:hidden;}
-          .fgx-head{background:linear-gradient(#e3c485,#c9a45c);padding:6px 10px;font-weight:bold;border-bottom:1px solid #c1a264;display:flex;justify-content:space-between;align-items:center;gap:8px;}
-          .fgx-head span{font-weight:normal;font-size:11px;color:#5a3d10;}
-          .fgx-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-top:1px solid #e6d2a4;flex-wrap:wrap;}
+          /* Reaper – Sentinel-Optik (dunkel, Messing-Akzent) */
+          #popup_box_Reaper{width:520px!important;max-width:96vw!important;box-sizing:border-box;
+            background:#0E1621!important;border:1px solid #2C3F56!important;border-radius:14px!important;
+            box-shadow:0 12px 40px rgba(0,0,0,.55)!important;}
+          #popup_box_Reaper .popup_box_content{padding:14px!important;background:transparent!important;}
+          #popup_box_Reaper .popup_box_close{filter:invert(1) brightness(1.6);}
+          .fgx{--bg:#0E1621;--paper:#162231;--paper-2:#1B2A3C;--ink:#E8EDF3;--muted:#93A3B8;--line:#243447;--line-2:#2C3F56;
+            --brass:#F2B13C;--brass-ink:#1A1205;--brass-soft:rgba(242,177,60,.14);--ok:#5BC98A;--bad:#FF6B5E;
+            font:13px/1.4 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;text-align:left;color:var(--ink);font-variant-numeric:tabular-nums;}
+          .fgx *{box-sizing:border-box;}
+          .fgx h3{margin:0 0 12px;font:700 20px "Space Grotesk",Inter,system-ui,sans-serif;letter-spacing:-.01em;color:#fff;display:flex;align-items:center;gap:8px;}
+          .fgx h3 .rp-dot{width:10px;height:10px;border-radius:50%;background:var(--brass);box-shadow:0 0 0 4px var(--brass-soft);}
+          .fgx-sub{display:none;}
+          .fgx-card{background:var(--paper);border:1px solid var(--line);border-radius:12px;margin-bottom:10px;overflow:hidden;}
+          .fgx-head{padding:9px 12px;font:600 14px "Space Grotesk",Inter,sans-serif;color:#B7C4D4;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:8px;}
+          .fgx-head span{font:400 12px Inter,sans-serif;color:var(--muted);}
+          .fgx-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;border-top:1px solid var(--line);flex-wrap:wrap;}
           .fgx-head + .fgx-row,.fgx-head + .fgx-check{border-top:0;}
-          .fgx-hint{display:block;font-size:10px;color:#7d510f;}
+          .fgx-hint{display:block;font-size:11px;color:var(--muted);}
           .fgx-sum{display:none;margin-left:auto;}
           .fgx-mobile .fgx-sum{display:inline;}
-          .fgx-mobile .fgx-head{cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;padding:9px 10px;}
-          .fgx-mobile .fgx-head::after{content:'▾';margin-left:6px;font-size:12px;color:#5a3d10;}
+          .fgx-mobile .fgx-head{cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;padding:12px;}
+          .fgx-mobile .fgx-head::after{content:'▾';margin-left:6px;font-size:13px;color:var(--muted);}
           .fgx-mobile .fgx-closed .fgx-head{border-bottom:0;}
           .fgx-mobile .fgx-closed .fgx-head::after{content:'▸';}
           .fgx-mobile .fgx-closed > :not(.fgx-head){display:none!important;}
           .fgx-label{flex:1 1 140px;}
           .fgx-range{display:flex;align-items:center;gap:6px;}
-          .fgx-range em{font-style:normal;color:#7d510f;}
-          .fgx-num{width:56px;padding:5px 6px;font-size:14px;text-align:center;border:1px solid #a88445;border-radius:4px;background:#fff9ea;box-sizing:border-box;}
-          .fgx select{max-width:100%;padding:4px;font-size:13px;}
-          .fgx-check{display:flex;align-items:flex-start;gap:10px;padding:8px 10px;border-top:1px solid #e6d2a4;cursor:pointer;}
-          .fgx-check input{width:18px;height:18px;margin:1px 0 0;flex:0 0 auto;}
-          .fgx-check b{font-weight:normal;display:block;}
-          .fgx-check small{display:block;color:#7d510f;font-size:10px;margin-top:2px;}
-          .fgx-tpls{padding:6px 10px;display:flex;flex-direction:column;gap:5px;}
-          .fgx-tpl{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;font-size:11px;}
-          .fgx-badge{display:inline-block;width:18px;height:18px;line-height:18px;text-align:center;border-radius:3px;background:#7d510f;color:#fff;font-weight:bold;font-size:11px;}
-          .fgx-unit{display:inline-flex;align-items:center;gap:3px;}
+          .fgx-range em{font-style:normal;color:var(--muted);}
+          .fgx-num{width:60px;padding:7px 8px;font:500 14px Inter,sans-serif;text-align:center;border:1px solid var(--line-2);border-radius:8px;background:var(--paper-2);color:var(--ink);}
+          .fgx-num:focus{outline:2px solid var(--brass);outline-offset:1px;}
+          .fgx select{max-width:100%;padding:7px 8px;font:14px Inter,sans-serif;border-radius:8px;background:var(--paper-2);color:var(--ink);border:1px solid var(--line-2);}
+          .fgx-check{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-top:1px solid var(--line);cursor:pointer;}
+          .fgx-check input{width:18px;height:18px;margin:1px 0 0;flex:0 0 auto;accent-color:var(--brass);}
+          .fgx-check b{font-weight:500;display:block;color:var(--ink);}
+          .fgx-check small{display:block;color:var(--muted);font-size:11px;margin-top:2px;}
+          .fgx-tpls{padding:8px 12px;display:flex;flex-direction:column;gap:6px;}
+          .fgx-tpl{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;font-size:12px;}
+          .fgx-badge{display:inline-block;width:22px;height:22px;line-height:22px;text-align:center;border-radius:6px;background:var(--brass);color:var(--brass-ink);font:700 12px "Space Grotesk",sans-serif;}
+          .fgx-unit{display:inline-flex;align-items:center;gap:3px;color:var(--ink);}
           .fgx-unit img{width:16px;height:16px;}
-          .fgx-empty{color:#a0804a;font-style:italic;}
-          .fgx .optionButton{display:block;width:100%;padding:9px;font-size:14px;margin-top:4px;}
+          .fgx-empty{color:var(--muted);font-style:italic;}
+          .fgx .optionButton{display:block;width:100%;min-height:44px;padding:10px 14px;margin-top:6px;border:0!important;border-radius:10px!important;
+            background:var(--brass)!important;color:var(--brass-ink)!important;font:600 15px Inter,sans-serif!important;text-shadow:none!important;box-shadow:none!important;cursor:pointer;}
+          .fgx .info_box{background:#2A1716!important;border:1px solid #5C2A26!important;color:#E6B3AE!important;border-radius:12px;}
           @media (max-width:480px){
-            .fgx{font-size:13px;}
-            .fgx-num{width:64px;font-size:16px;}
+            .fgx{font-size:14px;}
+            .fgx-num{width:66px;font-size:16px;}
             .fgx-check input{width:22px;height:22px;}
           }
         </style>
         <div class="fgx">
-          <h3>Reaper by Maltox</h3>
-          <div class="fgx-sub">basiert auf FarmGod von Warre</div>
+          <h3><span class="rp-dot"></span>Reaper <span style="font:400 13px Inter,sans-serif;color:#93A3B8;">by Maltox</span></h3>
           <div class="optionsContent">
             ${checkboxError || templateError
               ? `<div class="info_box" style="line-height:15px;font-size:10px;text-align:left;margin-bottom:8px;"><p style="margin:0 5px;">${t.options.warning}<br><img src="${t.options.filterImage}" style="width:100%;"></p></div>`
@@ -995,28 +1005,55 @@ window.Reaper.Main = (function (Library, Translation) {
     const st = plan.stats || {};
     const fmt = (n) => Math.round(n).toLocaleString('de-DE');
     const w = st.why || {};
-    const summary = `<div class="fpx-sum" style="padding:6px 8px;font-size:12px;line-height:1.5;background:#f4e4bc;border-bottom:1px solid #c1a264;">
-        <b>${plan.counter}</b> Farms auf <b>${st.targets || 0}</b> Dörfer${st.bCount ? ` (davon ${st.bCount}× B)` : ''} · Tragkraft gesamt ≈ <b>${fmt(st.carrySum || 0)}</b><br>
-        <span style="color:#7d510f;">Nicht eingeplant: ${w.spacing || 0}× Abstand · ${w.troops || 0}× keine Truppen · ${w.range || 0}× außer Reichweite${w.bRunning ? ` · ${w.bRunning}× B unterwegs` : ''}</span>
-      </div>`;
-    let html = `<div class="vis reaperContent"><h4>Reaper by Maltox</h4>${summary}<table class="vis" width="100%">
-                <tr><div id="ReaperProgressbar" class="progress-bar live-progress-bar progress-bar-alive" style="width:98%;margin:5px auto;"><div style="background: rgb(146, 194, 0);"></div><span class="label" style="margin-top:0px;"></span></div></tr>
-                <tr><th style="text-align:center;">${t.table.origin}</th><th style="text-align:center;">${t.table.target}</th><th style="text-align:center;">${t.table.fields}</th><th style="text-align:center;">${t.table.farm}</th></tr>`;
+    const css = `<style>
+      .reaperContent{--paper:#162231;--paper-2:#1B2A3C;--ink:#E8EDF3;--muted:#93A3B8;--line:#243447;--line-2:#2C3F56;--brass:#F2B13C;--brass-ink:#1A1205;
+        background:#0E1621;color:var(--ink);border:1px solid var(--line-2);border-radius:14px;padding:12px;margin:0 0 12px;
+        font:13px/1.4 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;}
+      .reaperContent h4{margin:0 0 10px;font:700 18px "Space Grotesk",Inter,sans-serif;color:#fff;display:flex;align-items:center;gap:8px;background:none;border:0;padding:0;}
+      .reaperContent h4 i{width:9px;height:9px;border-radius:50%;background:var(--brass);box-shadow:0 0 0 4px rgba(242,177,60,.14);}
+      .rp-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(72px,1fr));gap:8px;margin-bottom:10px;}
+      .rp-tile{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:9px 11px;line-height:1.25;}
+      .rp-tile .k{font-size:12px;color:#B7C4D4;}
+      .rp-tile b{display:block;font:600 18px "Space Grotesk",sans-serif;margin-top:2px;color:#fff;}
+      .rp-skip{font-size:12px;color:var(--muted);margin:0 2px 10px;}
+      .reaperContent .progress-bar{background:var(--paper-2)!important;border:1px solid var(--line-2)!important;border-radius:999px!important;overflow:hidden;margin:0 0 10px!important;width:100%!important;}
+      .reaperContent .progress-bar > div{background:var(--brass)!important;}
+      .reaperContent .progress-bar .label{color:#fff!important;font-weight:600;}
+      .rp-list{background:var(--paper);border:1px solid var(--line);border-radius:12px;overflow:hidden;}
+      .rp-list table{width:100%;border-collapse:collapse;background:none;}
+      .rp-list th{font:600 12px Inter,sans-serif;color:var(--muted);text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);background:none;}
+      .rp-list td{padding:8px 10px;border-bottom:1px solid var(--line);background:none!important;color:var(--ink);vertical-align:middle;}
+      .rp-list tr:last-child td{border-bottom:0;}
+      .rp-list a{color:var(--brass);text-decoration:none;}
+      .rp-list small{color:var(--muted);}
+      .rp-list td.f{text-align:center;width:48px;}
+      .rp-list td.d{color:var(--muted);white-space:nowrap;}
+    </style>`;
+    let html = `<div class="reaperContent">${css}<h4><i></i>Reaper <span style="font:400 12px Inter,sans-serif;color:#93A3B8;">by Maltox</span></h4>
+      <div class="rp-tiles">
+        <div class="rp-tile"><div class="k">Farms</div><b>${plan.counter}</b></div>
+        <div class="rp-tile"><div class="k">Dörfer</div><b>${st.targets || 0}</b></div>
+        <div class="rp-tile"><div class="k">davon B</div><b>${st.bCount || 0}</b></div>
+        <div class="rp-tile"><div class="k">Tragkraft</div><b>${fmt(st.carrySum || 0)}</b></div>
+      </div>
+      <div class="rp-skip">Nicht eingeplant: ${w.spacing || 0}× Abstand · ${w.troops || 0}× keine Truppen · ${w.range || 0}× außer Reichweite${w.bRunning ? ` · ${w.bRunning}× B unterwegs` : ''}</div>
+      <div id="ReaperProgressbar" class="progress-bar live-progress-bar progress-bar-alive"><div style="background: rgb(242, 177, 60);"></div><span class="label" style="margin-top:0px;"></span></div>
+      <div class="rp-list"><table>
+        <tr><th>${t.table.origin}</th><th>${t.table.target}</th><th>Felder</th><th style="text-align:center;">${t.table.farm}</th></tr>`;
 
     if (plan.list && plan.list.length) {
-      plan.list.forEach((val, i) => {
-        html += `<tr class="farmRow row_${i % 2 == 0 ? 'a' : 'b'}">
-                    <td style="text-align:center;"><a href="${game_data.link_base_pure}info_village&id=${val.origin.id}">${val.origin.name} (${val.origin.coord})</a></td>
-                    <td style="text-align:center;"><a href="${game_data.link_base_pure}info_village&id=${val.target.id}">${val.target.coord}</a>${val.why ? `<br><small style="color:#7d510f;">${val.why}</small>` : ''}</td>
-                    <td style="text-align:center;">${val.fields.toFixed(2)}</td>
-                    <td style="text-align:center;"><a href="#" data-origin="${val.origin.id}" data-target="${val.target.id}" data-template="${val.template.id}" data-coord="${val.target.coord}" data-travel="${val.travel || 0}" data-gap="${val.gap || 0}" data-lossb="${val.lossB ? 1 : 0}" class="reaper_icon farm_icon farm_icon_${val.template.name}" style="margin:auto;"></a></td>
-                  </tr>`;
+      plan.list.forEach((val) => {
+        html += `<tr class="farmRow">
+            <td><a href="${game_data.link_base_pure}info_village&id=${val.origin.id}">${val.origin.name}</a> <small>${val.origin.coord}</small></td>
+            <td><a href="${game_data.link_base_pure}info_village&id=${val.target.id}">${val.target.coord}</a>${val.why ? ` <small>· ${val.why}</small>` : ''}</td>
+            <td class="d">${val.fields.toFixed(1)}</td>
+            <td class="f"><a href="#" data-origin="${val.origin.id}" data-target="${val.target.id}" data-template="${val.template.id}" data-coord="${val.target.coord}" data-travel="${val.travel || 0}" data-gap="${val.gap || 0}" data-lossb="${val.lossB ? 1 : 0}" class="reaper_icon farm_icon farm_icon_${val.template.name}" style="margin:auto;"></a></td>
+          </tr>`;
       });
     } else {
-      html += `<tr><td colspan="4" style="text-align: center;">${t.table.noFarmsPlanned}</td></tr>`;
+      html += `<tr><td colspan="4" style="text-align:center;color:#93A3B8;">${t.table.noFarmsPlanned}</td></tr>`;
     }
-
-    html += `</table></div>`;
+    html += `</table></div></div>`;
     return html;
   };
 

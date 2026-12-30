@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         FarmGod Extended / FarmPilot – Autostart
+// @name         FarmGod Extended / Reaper – Autostart
 // @namespace    https://github.com/Maltox-DS/ds-scripts
-// @version      1.1.0
-// @description  Öffnet FarmGod Extended bzw. FarmPilot automatisch, wenn der Farm-Assistent über das Skript aufgerufen wurde (ein Klick statt zwei).
+// @version      1.2.0
+// @description  Öffnet FarmGod Extended bzw. Reaper automatisch, wenn der Farm-Assistent über das Skript aufgerufen wurde (ein Klick statt zwei).
 // @author       Maltox
 // @match        https://*.die-staemme.de/game.php*
 // @grant        none
@@ -17,10 +17,10 @@
   const params = new URLSearchParams(window.location.search);
   if (params.get('screen') !== 'am_farm') return;
 
-  // fgx=1: von FarmGod Extended weitergeleitet, fpx=1: von FarmPilot
+  // fgx=1: von FarmGod Extended weitergeleitet, rpx=1: von Reaper
   const scripts = {
     fgx: 'https://maltox-ds.github.io/ds-scripts/farmGodExtended.js',
-    fpx: 'https://maltox-ds.github.io/ds-scripts/farmPilot.js',
+    rpx: 'https://maltox-ds.github.io/ds-scripts/reaper.js',
   };
   const key = Object.keys(scripts).find((k) => params.get(k) === '1');
   if (!key) return;

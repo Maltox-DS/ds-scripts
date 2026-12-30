@@ -287,10 +287,20 @@ window.FarmGod.Library = (function () {
       window.FarmGod.botAlarm();
       return Promise.reject(new Error('Bot-Schutz'));
     }
+    const st = stat(url);
+    let t0;
     return spaced()
-      .then(() => twLib.ajax({ url: url + pageText }))
+      .then(() => { t0 = Date.now(); return twLib.ajax({ url: url + pageText }); })
       .then((html) => {
-        let $html = $(html);
+        const t1 = Date.now();
+        st.pages++; st.fetch += t1 - t0;
+        if (typeof html === 'string') st.kb += Math.round(html.length / 1024);
+        // [Maltox] Ohne Einfügen ins Dokument zerlegen: $(html) legt jedes Bild an und lädt es –
+        // bei über 1.000 Befehlszeilen am Handy sehr langsam. DOMParser lädt nichts und führt nichts aus.
+        let $html = typeof html === 'string' && typeof DOMParser === 'function'
+          ? $(new DOMParser().parseFromString(html, 'text/html').body)
+          : $(html);
+        st.parse += Date.now() - t1;
         if (window.FarmGod.botIn($html) || window.FarmGod.botNow()) {
           window.FarmGod.botAlarm();
           return Promise.reject(new Error('Bot-Schutz'));
@@ -299,12 +309,29 @@ window.FarmGod.Library = (function () {
       });
   };
 
+  // [Maltox] Wo die Zeit hingeht (geht in den Zeitbericht an Sentinel): je Übersicht Seiten, KB, Laden, Zerlegen, Auswerten
+  const loadStats = {};
+  const stat = function (url) {
+    const k = /am_farm/.test(url) ? 'Farm' : /mode=commands/.test(url) ? 'Befehle' : /mode=combined/.test(url) ? 'Dörfer' : 'Sonst';
+    return loadStats[k] || (loadStats[k] = { pages: 0, kb: 0, fetch: 0, parse: 0, proc: 0 });
+  };
+  const statText = function () {
+    return Object.entries(loadStats).map(([k, v]) =>
+      `${k}: ${v.pages} S., ${v.kb} KB, laden ${(v.fetch / 1000).toFixed(1)} s, zerlegen ${(v.parse / 1000).toFixed(1)} s, auswerten ${(v.proc / 1000).toFixed(1)} s`).join(' · ');
+  };
+  const timed = function (url, fn, $h) {
+    const t = Date.now();
+    const r = fn($h);
+    stat(url).proc += Date.now() - t;
+    return r;
+  };
+
   const processAllPages = function (url, processorFn) {
     let first = url.match('am_farm') || url.match('scavenge_mass') ? 0 : -1;
     return fetchPage(url, first).then(($html) => {
       let next = determineNextPage(first, $html);
       let last = determineNextPage.last;
-      let out0 = processorFn($html);
+      let out0 = timed(url, processorFn, $html);
       if (next === false) return out0;
       let pages = [];
       for (let p = next; p <= last; p++) pages.push(p);
@@ -324,7 +351,7 @@ window.FarmGod.Library = (function () {
       return Promise.all(workers).then(() => {
         // in Seitenreihenfolge verarbeiten, wie vorher
         let out = out0;
-        results.forEach(($h) => { if ($h) out = processorFn($h); });
+        results.forEach(($h) => { if ($h) out = timed(url, processorFn, $h); });
         return out;
       });
     });
@@ -418,6 +445,8 @@ window.FarmGod.Library = (function () {
   return {
     getUnitSpeeds,
     processPage,
+    statText,
+    loadStats,
     processAllPages,
     getDistance,
     subtractArrays,
@@ -1330,6 +1359,7 @@ window.FarmGod.Main = (function (Library, Translation) {
     // die Befehlsübersicht laden.
     const tStart = Date.now();
     const timing = { cmds: null };
+    Object.keys(lib.loadStats).forEach((k) => delete lib.loadStats[k]);
     let cmdSrc = 'spiel';
     let cmdWhy = '';
     let commandsLoaded = sentinelCommands(data)
@@ -1380,7 +1410,7 @@ window.FarmGod.Main = (function (Library, Translation) {
         try {
           localStorage.setItem('fg_timing', JSON.stringify({
             ts: Date.now(), src: cmdSrc, why: cmdWhy, cmds: timing.cmds,
-            total: ((Date.now() - tStart) / 1000).toFixed(1),
+            total: ((Date.now() - tStart) / 1000).toFixed(1), detail: lib.statText(),
           }));
         } catch (e) {}
         console.log('FarmGod Extended: Befehle ' + (cmdSrc === 'sentinel' ? 'von Sentinel' : 'vom Spiel' + (cmdWhy ? ' (' + cmdWhy + ')' : '')) +

@@ -231,6 +231,8 @@ window.FarmGod.Library = (function () {
     // [Maltox] "Alle" (page=-1) liefert höchstens 1000 Zeilen. Bei mehr Einträgen
     // auf der passenden normalen Seite weiterlesen. Ist die Seitengröße nicht
     // lesbar, ab Seite 1 weiterlesen – doppelte Einträge schaden nicht, fehlende schon.
+    // [Maltox] Letzte Seite merken: die übrigen Seiten lassen sich dann nebeneinander laden (siehe processAllPages)
+    determineNextPage.last = navLength;
     if (page == -1 && villageLength >= 1000) {
       let ps = parseInt(pageSize);
       if (!(ps > 0)) ps = 1000;
@@ -268,20 +270,64 @@ window.FarmGod.Library = (function () {
       });
   };
 
+  // [Maltox] Erst die erste Seite, dann alle übrigen nebeneinander: höchstens 5 gleichzeitig und mindestens
+  // 260 ms zwischen zwei Anfragen (also nie mehr als 4 pro Sekunde – unter der Grenze des Spiels).
+  // Vorher kam eine Seite nach der anderen: am Handy zeigt die Befehlsübersicht nur 10 Zeilen pro Seite,
+  // bei 1.400 Befehlen waren das ~40 Abrufe hintereinander (über eine Minute).
+  const POOL = 5, GAP = 260;
+  let lastStart = 0;
+  const spaced = function () {
+    const wait = Math.max(0, lastStart + GAP - Date.now());
+    lastStart = Date.now() + wait;
+    return new Promise((res) => setTimeout(res, wait));
+  };
+  const fetchPage = function (url, page) {
+    let pageText = url.match('am_farm') ? `&Farm_page=${page}` : `&page=${page}`;
+    if (window.FarmGod.botStop || window.FarmGod.botNow()) {
+      window.FarmGod.botAlarm();
+      return Promise.reject(new Error('Bot-Schutz'));
+    }
+    return spaced()
+      .then(() => twLib.ajax({ url: url + pageText }))
+      .then((html) => {
+        let $html = $(html);
+        if (window.FarmGod.botIn($html) || window.FarmGod.botNow()) {
+          window.FarmGod.botAlarm();
+          return Promise.reject(new Error('Bot-Schutz'));
+        }
+        return $html;
+      });
+  };
+
   const processAllPages = function (url, processorFn) {
-    let page = url.match('am_farm') || url.match('scavenge_mass') ? 0 : -1;
-    let wrapFn = function (page, $html) {
-      let dnp = determineNextPage(page, $html);
-
-      if (dnp) {
-        processorFn($html);
-        return processPage(url, dnp, wrapFn);
-      } else {
-        return processorFn($html);
-      }
-    };
-
-    return processPage(url, page, wrapFn);
+    let first = url.match('am_farm') || url.match('scavenge_mass') ? 0 : -1;
+    return fetchPage(url, first).then(($html) => {
+      let next = determineNextPage(first, $html);
+      let last = determineNextPage.last;
+      let out0 = processorFn($html);
+      if (next === false) return out0;
+      let pages = [];
+      for (let p = next; p <= last; p++) pages.push(p);
+      if (!pages.length) pages.push(next);
+      let results = new Array(pages.length);
+      let idx = 0;
+      const worker = function () {
+        if (idx >= pages.length || window.FarmGod.botStop) return Promise.resolve();
+        let k = idx++;
+        return fetchPage(url, pages[k]).then(($h) => {
+          results[k] = $h;
+          return worker();
+        });
+      };
+      let workers = [];
+      for (let w = 0; w < Math.min(POOL, pages.length); w++) workers.push(worker());
+      return Promise.all(workers).then(() => {
+        // in Seitenreihenfolge verarbeiten, wie vorher
+        let out = out0;
+        results.forEach(($h) => { if ($h) out = processorFn($h); });
+        return out;
+      });
+    });
   };
 
   const getDistance = function (origin, target) {

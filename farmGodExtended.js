@@ -1359,8 +1359,10 @@ window.FarmGod.Main = (function (Library, Translation) {
       .catch(() => ({ _why: 'Sentinel nicht erreichbar' }));
     return Promise.race([ask, timeout]).then((j) => {
       if (!j || j._why) return { ok: false, why: (j && j._why) || 'Sentinel nicht erreichbar' };
-      if (!j.ok || j.world !== game_data.world) return { ok: false, why: 'Sentinel: andere Welt' };
+      if (!j.ok) return { ok: false, why: 'Sentinel: keine Antwort' };
+      // Erst „noch nicht aktuell“ prüfen: diese Antwort hatte früher keine Welt und wurde als „andere Welt“ gemeldet
       if (!j.fresh) return { ok: false, why: 'Sentinel: ' + (j.reason || 'Liste veraltet') };
+      if (j.world !== game_data.world) return { ok: false, why: 'Sentinel: andere Welt' };
       (j.a || []).forEach((x) => {
         const coord = x[0];
         if (!data.commands.hasOwnProperty(coord)) data.commands[coord] = [];

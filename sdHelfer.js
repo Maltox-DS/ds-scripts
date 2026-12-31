@@ -1,51 +1,98 @@
-/* Warden by Maltox – eigentlicher Code. Wird vom Tampermonkey-Lader sdHelfer.user.js immer im neuesten Stand geladen. */
+/* Warden by Maltox – eigentlicher Code. Wird vom Tampermonkey-Lader sdHelfer.user.js (PC) bzw. über die Schnellleiste
+ * (Handy/App, window.sdhSeq = 1) geladen. */
 
 /*
  * Ablauf
- *  1. Im Stammesforum (SD-Thread mit Tabelle „ID · Dorf · Spieler · offen“) erscheint über der Tabelle ein Kasten:
- *     Anzahl Pakete eingeben (leer = so viele wie möglich) → „Massen-UT öffnen“.
- *     Die Links der Spalte „offen“ gehen nacheinander auf, höchstens 4 pro Sekunde (Pop-ups für die Seite erlauben!).
- *  2. Auf jeder Massen-Unterstützung wählt das Skript die Truppen vor. Abschicken drückt der Spieler selbst.
+ *  1. Im Stammesforum (SD-Thread mit Tabelle „ID · Dorf · Spieler · offen“) erscheint über der Tabelle der Warden-Kasten:
+ *     Pakete wählen (Dual / Flex / beides), Anzahl (leer = so viele wie möglich), Reserve je Dorf, Gruppen (keine = alle).
+ *  2. PC: Die Massen-Unterstützungen gehen nacheinander in Tabs auf (höchstens 4 pro Sekunde).
+ *     Handy: Die Ziele werden nacheinander geöffnet, Weiter-Knopf nach dem Abschicken.
+ *  3. Auf jeder Massen-Unterstützung sind Einheiten-Haken, Dorf-Haken und Anzahlen gesetzt. Abschicken drückt der Spieler.
  *
  * Regeln
- *  - Nur Dörfer der Gruppe „SD“ (Name einstellbar). Die Tabs öffnen gleich mit dieser Gruppe; ist doch eine andere offen,
- *    wechselt der Tab einmal selbst dorthin. Die Gruppen-ID lernt das Skript beim ersten Mal aus dem ersten Tab.
- *  - Ein Paket kommt immer komplett aus EINEM Dorf. Späher sind gern gesehen, aber optional: Pakete gehen auch ohne.
- *  - Verteilung anteilig zum Offen-Wert der Zeilen (doppelt so viel offen → doppelt so viele Pakete), nie mehr als offen.
- *  - Alle Tabs rechnen denselben Plan: Der erste geöffnete Tab legt fest, welches Dorf welchem Ziel wie viel schickt,
- *    die anderen übernehmen das. So schickt kein Dorf dieselben Truppen doppelt.
- *  - Keine eigenen Anfragen ans Spiel: Das Skript liest nur die Seiten, die du öffnest; Tabs gehen mit Abstand auf.
+ *  - Erst Dual-Pakete, Rest als Flex. Ein Paket kommt immer komplett aus EINEM Dorf; Späher sind optional.
+ *  - Ziele bekommen anteilig zum Offen-Wert, jedes Dorf schickt anteilig in jedes Ziel.
+ *  - Reserve je Einheit bleibt in jedem Dorf stehen.
+ *  - Alle Tabs rechnen denselben Plan (der erste legt ihn fest) – kein Dorf wird doppelt verplant.
+ *  - Anfragen ans Spiel nur nach einem Klick und mit Abstand.
  */
 (function () {
   "use strict";
-  const KEY = "sdh_plan", KG = "sdh_group", KGN = "sdh_group_name";
+  const KEY = "sdh_plan", KCFG = "sdh_cfg", KGL = "sdh_glist";
   const PLAN_TTL = 30 * 60 * 1000;
-  const OPEN_GAP = 260;   // ms zwischen zwei Tabs: höchstens ~4 Seitenaufrufe pro Sekunde
+  const OPEN_GAP = 260;   // ms zwischen zwei Seitenaufrufen: höchstens ~4 pro Sekunde
   const UNIT = [
     [/speer/i, "spear"], [/schwert/i, "sword"], [/axt|axtk/i, "axe"], [/bogen/i, "archer"], [/sp[äa]her/i, "spy"],
     [/leichte|lkav|\blk\b/i, "light"], [/beritten/i, "marcher"], [/schwere|skav|\bsk\b/i, "heavy"],
     [/ramm/i, "ram"], [/katapult|kata/i, "catapult"], [/paladin/i, "knight"],
   ];
   const OPTIONAL = new Set(["spy"]);
-  // Handy/App: Aufruf über die Schnellleiste (window.sdhSeq = 1) → Ziele nacheinander statt Tabs
-  const SEQ = !!window.sdhSeq;
+  const SEQ = !!window.sdhSeq;          // Handy/App: Ziele nacheinander statt Tabs
   const NAME = { spear: "Speer", sword: "Schwert", axe: "Axt", archer: "Bogen", spy: "Späher", light: "LKav", marcher: "BB", heavy: "SKav", ram: "Rammen", catapult: "Katas", knight: "Paladin" };
+  const DEF = { dual: { spear: 100, sword: 100, spy: 5 }, flex: { spear: 100, heavy: 25, spy: 5 } };
+  const TEST = { dual: { spear: 1, sword: 1, spy: 1 }, flex: { spear: 1, heavy: 1, spy: 1 } };
+  const RES_UNITS = ["spear", "sword", "heavy", "spy"];
 
   const ls = {
     get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
   };
-  const groupName = () => String(ls.get(KGN, "SD") || "SD");
+  const cfg = () => Object.assign({ dual: true, flex: false, res: {}, groups: [], test: false }, ls.get(KCFG, {}));
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  const css = (el, s) => { el.style.cssText = s; return el; };
+  const fmt = (n) => Number(n || 0).toLocaleString("de-DE");
 
-  function box(html, doc) {
-    const d = (doc || document).createElement("div");
-    d.className = "sdh-box";
-    css(d, "border:2px solid #7d510f;background:#f4e4bc;padding:8px 10px;margin:8px 0;font:13px Verdana,Arial,sans-serif;color:#3a2a0a;border-radius:4px");
-    d.innerHTML = html;
+  // ------------------------------------------------------------------ Aussehen
+  const CSS = `
+  .wd{font:13px/1.45 Verdana,Arial,sans-serif;color:#2b1d0b;margin:10px 0;border-radius:8px;overflow:hidden;
+      border:1px solid #6b4513;box-shadow:0 2px 8px rgba(60,35,5,.25);background:#fbf1da;max-width:980px}
+  .wd-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:9px 12px;color:#fff6dc;
+      background:linear-gradient(135deg,#3d2408,#7d510f 60%,#a8741f)}
+  .wd-title{font-weight:bold;font-size:16px;letter-spacing:.5px}
+  .wd-sub{opacity:.85;font-size:12px}
+  .wd-stat{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+  .wd-pill{background:rgba(255,255,255,.16);border:1px solid rgba(255,235,190,.35);border-radius:99px;padding:1px 9px;font-size:12px;white-space:nowrap}
+  .wd-pill.red{background:#b3261e;border-color:#e57369}
+  .wd-body{padding:10px 12px 12px;display:grid;gap:9px}
+  .wd-row{display:grid;grid-template-columns:120px 1fr;gap:8px;align-items:center}
+  .wd-lbl{font-weight:bold;color:#5a3a10;font-size:12px}
+  .wd-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  .wd-chip{cursor:pointer;user-select:none;border:1px solid #b08a4a;background:#fff8e6;color:#5a3a10;border-radius:7px;padding:4px 9px;font-size:12px;line-height:1.3}
+  .wd-chip b{display:block;font-size:13px}
+  .wd-chip.on{background:linear-gradient(180deg,#8a5a17,#6b4513);color:#fff6dc;border-color:#4a2c08;box-shadow:inset 0 1px 0 rgba(255,255,255,.2)}
+  .wd-chip.mini{padding:3px 9px}
+  .wd input.wd-in{width:72px;padding:4px 6px;border:1px solid #b08a4a;border-radius:6px;background:#fff;font-size:13px}
+  .wd input.wd-in.wide{width:150px}
+  .wd-res{display:flex;flex-wrap:wrap;gap:6px 12px}
+  .wd-res label{display:flex;align-items:center;gap:4px;font-size:12px}
+  .wd-hint{font-size:11px;color:#7a6038}
+  .wd-foot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;border-top:1px solid #e2cfa0;padding-top:9px}
+  .wd-go{cursor:pointer;border:0;border-radius:8px;padding:9px 16px;font:bold 14px Verdana,Arial,sans-serif;color:#fff;
+      background:linear-gradient(180deg,#3f8f3a,#2a6b26);box-shadow:0 2px 0 #1d4b1a}
+  .wd-go:disabled{opacity:.6;cursor:default}
+  .wd-btn{cursor:pointer;border:1px solid #b08a4a;border-radius:7px;padding:6px 11px;background:#fff8e6;color:#5a3a10;font:12px Verdana,Arial,sans-serif}
+  .wd-msg{font-size:12px}
+  .wd-msg .err,.wd .err{color:#b3261e;font-weight:bold}
+  .wd-big{font-size:15px}
+  .wd-big b{font-size:17px;color:#2a6b26}
+  .wd-vs{display:flex;flex-wrap:wrap;gap:5px}
+  .wd-v{background:#fff8e6;border:1px solid #e2cfa0;border-radius:6px;padding:2px 7px;font-size:11px}
+  .wd-v b{color:#2a6b26}
+  .wd details{font-size:11px;color:#7a6038}
+  .wd-test{color:#fff;background:#b3261e;border-radius:4px;padding:0 6px;font-size:11px;font-weight:bold}
+  @media (max-width:600px){.wd-row{grid-template-columns:1fr}.wd-stat{margin-left:0}}`;
+  function style(doc) {
+    if (doc.getElementById("wd-style")) return;
+    const st = doc.createElement("style"); st.id = "wd-style"; st.textContent = CSS;
+    (doc.head || doc.documentElement).appendChild(st);
+  }
+  function card(doc, head, body) {
+    style(doc);
+    const d = doc.createElement("div");
+    d.className = "wd sdh-box";
+    d.innerHTML = `<div class="wd-head"><span class="wd-title">🛡️ Warden</span>${head}</div><div class="wd-body">${body}</div>`;
     return d;
   }
+  const pkgText = (t) => Object.entries(t).map(([u, n]) => `${fmt(n)} ${NAME[u] || u}`).join(" · ");
 
   // ------------------------------------------------------------------ Paket aus dem Beitrag lesen
   function parsePackages(text) {
@@ -70,7 +117,7 @@
   }
   const fmtPkg = (t) => Object.entries(t).map(([u, n]) => `${n} ${NAME[u] || u}${OPTIONAL.has(u) ? " (optional)" : ""}`).join(", ");
 
-  // ------------------------------------------------------------------ Forum: SD-Tabelle erkennen
+
   function findSdTables(doc) {
     const out = [];
     for (const tb of doc.querySelectorAll("table")) {
@@ -109,6 +156,7 @@
     return `${location.origin}/game.php?${vil ? "village=" + vil + "&" : ""}screen=place&mode=call&target=${tid}`;
   }
 
+
   function forumDocs() {
     // Das Forum steckt in der App/am PC oft in einem eingebetteten Rahmen (forum.php) – dort mitsuchen
     const docs = [document];
@@ -116,72 +164,142 @@
     return docs;
   }
 
+
+  // ------------------------------------------------------------------ Gruppen
+  function parseGroups(doc) {
+    // Gruppenauswahl der Massen-Unterstützung: [alle] [Farm] >Dual< …  (die gewählte hat keinen Link)
+    const out = [];
+    for (const a of doc.querySelectorAll('a[href*="group="]')) {
+      const m = (a.getAttribute("href") || "").match(/[?&]group=(\d+)/);
+      const name = a.textContent.replace(/[[\]<>]/g, "").trim();
+      if (m && name && name.length < 40 && !out.some((g) => g.id === m[1])) out.push({ id: m[1], name });
+    }
+    return out;
+  }
+  function learnGroups(doc) {
+    const found = parseGroups(doc);
+    if (!found.length) return;
+    const old = ls.get(KGL, []);
+    const cur = new URL(location.href).searchParams.get("group");
+    const sel = doc.querySelector("strong.group-menu-item, .group-menu-item strong");
+    if (cur && sel && !found.some((g) => g.id === cur)) found.push({ id: cur, name: sel.textContent.replace(/[[\]<>]/g, "").trim() });
+    for (const g of old) if (!found.some((x) => x.id === g.id)) found.push(g);
+    ls.set(KGL, found);
+  }
+  async function fetchDoc(url) {
+    const r = await fetch(url, { credentials: "same-origin" });
+    return new DOMParser().parseFromString(await r.text(), "text/html");
+  }
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  // ------------------------------------------------------------------ Forum
   function forumPage() {
     const found = forumDocs().flatMap((d) => findSdTables(d));
     if (!found.length) return false;
     for (const { table, rows } of found) {
-      // Paketdefinition aus dem Beitrag, in dem die Tabelle steht
+      const doc = table.ownerDocument;
       let post = table.parentElement;
       for (let i = 0; i < 6 && post && !/1\s*Paket\s*=/i.test(post.textContent); i++) post = post.parentElement;
-      const types = parsePackages(post ? post.textContent : document.body.textContent);
+      const parsed = parsePackages(post ? post.textContent : doc.body.textContent);
+      const kinds = {
+        dual: parsed.find((t) => t.sword && !t.heavy) || DEF.dual,
+        flex: parsed.find((t) => t.heavy && !t.sword) || DEF.flex,
+      };
       const total = rows.reduce((s, r) => s + r.open, 0);
-      const gid = ls.get(KG, null);
       const old = table.parentElement.querySelector(":scope > .sdh-box");
       if (old) old.remove();
-      const b = box(`<b>🛡️ Warden</b> · ${rows.length} Zeilen mit zusammen <b>${total}</b> offenen Paketen<br>
-        ${types.length ? "Paket: " + types.map(fmtPkg).map(esc).join(" <i>oder</i> ") : "<span style='color:#b00'>Paketgröße nicht gefunden („1 Paket = …“)</span>"}<br>
-        <label>Pakete schicken: <input type="number" min="1" class="sdh-n" placeholder="so viele wie möglich" style="width:150px"></label>
-        <button type="button" class="btn sdh-go">${SEQ ? `Los – Ziele nacheinander (${rows.length})` : `Massen-UT öffnen (${rows.length})`}</button>
-        <label style="margin-left:8px" title="Zum Ausprobieren: jedes Paket ist nur 1 Speer, 1 Schwert, 1 Späher"><input type="checkbox" class="sdh-test"> Test (1 Speer · 1 Schwert · 1 Späher)</label>
-        <span style="margin-left:8px">Gruppe <input class="sdh-g" value="${esc(groupName())}" style="width:60px">
-        ${gid ? "" : "<small>(Gruppe wird auf der ersten Massen-UT erkannt)</small>"}</span>
-        <div class="sdh-msg" style="margin-top:4px;font-size:12px"></div>`, table.ownerDocument);
+      const c = cfg();
+      const b = card(doc,
+        `<span class="wd-sub">Stammesdeff verteilen</span><span class="wd-stat"><span class="wd-pill">${rows.length} Ziele</span><span class="wd-pill">${fmt(total)} Pakete offen</span></span>`,
+        `<div class="wd-row"><span class="wd-lbl">Pakete</span><div class="wd-chips">
+            <span class="wd-chip" data-k="dual"><b>Dual</b>${esc(pkgText(kinds.dual))}</span>
+            <span class="wd-chip" data-k="flex"><b>Flex</b>${esc(pkgText(kinds.flex))}</span>
+            <span class="wd-hint">beides: erst Dual, Rest als Flex · Späher optional</span></div></div>
+         <div class="wd-row"><span class="wd-lbl">Anzahl</span><div class="wd-chips">
+            <input type="number" min="1" class="wd-in wide wd-n" placeholder="so viele wie möglich"><span class="wd-hint">anteilig nach „offen“ verteilt</span></div></div>
+         <div class="wd-row"><span class="wd-lbl">Reserve je Dorf</span><div class="wd-res">
+            ${RES_UNITS.map((u) => `<label>${NAME[u]} <input type="number" min="0" class="wd-in wd-r" data-u="${u}" value="${esc(c.res[u] || "")}" placeholder="0"></label>`).join("")}</div></div>
+         <div class="wd-row"><span class="wd-lbl">Gruppen</span><div class="wd-chips wd-groups"></div></div>
+         <div class="wd-foot">
+            <label class="wd-chip mini wd-testchip"><input type="checkbox" class="wd-test-cb" style="vertical-align:-2px"> Test (Pakete à 1 Einheit)</label>
+            <button type="button" class="wd-go">${SEQ ? `Los – Ziele nacheinander (${rows.length})` : `Massen-UT öffnen (${rows.length})`}</button></div>
+         <div class="wd-msg"></div>`);
       table.parentElement.insertBefore(b, table);
-      b.querySelector(".sdh-g").onchange = (e) => { ls.set(KGN, e.target.value.trim() || "SD"); ls.set(KG, null); };
-      b.querySelector(".sdh-go").onclick = () => {
-        const test = b.querySelector(".sdh-test").checked;
-        if (!types.length && !test) { b.querySelector(".sdh-msg").textContent = "Ohne Paketgröße kann ich nichts verteilen."; return; }
-        const n = parseInt(b.querySelector(".sdh-n").value, 10);
+      const msg = b.querySelector(".wd-msg"), go = b.querySelector(".wd-go");
+      const save = (patch) => ls.set(KCFG, Object.assign(cfg(), patch));
+      // Paket-Chips
+      b.querySelectorAll(".wd-chip[data-k]").forEach((ch) => {
+        ch.classList.toggle("on", !!c[ch.dataset.k]);
+        ch.onclick = () => {
+          const k = ch.dataset.k, now = cfg();
+          if (now[k] && !now[k === "dual" ? "flex" : "dual"]) return;       // mindestens eine Art bleibt an
+          save({ [k]: !now[k] }); ch.classList.toggle("on", !now[k]);
+        };
+      });
+      b.querySelectorAll(".wd-r").forEach((inp) => { inp.onchange = () => {
+        const res = Object.assign({}, cfg().res); res[inp.dataset.u] = Math.max(0, parseInt(inp.value, 10) || 0); save({ res }); }; });
+      const tcb = b.querySelector(".wd-test-cb");
+      tcb.checked = !!c.test;
+      tcb.onchange = () => save({ test: tcb.checked });
+      // Gruppen-Chips
+      const gbox = b.querySelector(".wd-groups");
+      const drawGroups = () => {
+        const list = ls.get(KGL, []), sel = new Set(cfg().groups.map(String));
+        gbox.innerHTML = list.filter((g) => g.id !== "0").map((g) => `<span class="wd-chip mini${sel.has(g.id) ? " on" : ""}" data-g="${esc(g.id)}">${esc(g.name)}</span>`).join("")
+          + `<button type="button" class="wd-btn wd-gl">${list.length ? "↻" : "Gruppen laden"}</button>`
+          + `<span class="wd-hint">${sel.size ? "nur Dörfer aus diesen Gruppen" : "keine gewählt = alle Dörfer"}</span>`;
+        gbox.querySelectorAll("[data-g]").forEach((ch) => { ch.onclick = () => {
+          const s2 = new Set(cfg().groups.map(String)); s2.has(ch.dataset.g) ? s2.delete(ch.dataset.g) : s2.add(ch.dataset.g);
+          save({ groups: [...s2] }); drawGroups(); }; });
+        gbox.querySelector(".wd-gl").onclick = async () => {
+          try {
+            const u = new URL(rows[0].href, location.href); u.searchParams.set("group", "0");
+            learnGroups(await fetchDoc(u.toString()));
+            drawGroups();
+          } catch (e) { msg.innerHTML = `<span class="err">Gruppen konnten nicht geladen werden.</span>`; }
+        };
+      };
+      drawGroups();
+
+      go.onclick = async () => {
+        const now = cfg();
+        const n = parseInt(b.querySelector(".wd-n").value, 10);
+        const set = now.test ? TEST : kinds;
+        const types = [now.dual && set.dual, now.flex && set.flex].filter(Boolean);
         let prev = null, vil = null;
         try { const gd = window.top.game_data || window.game_data; prev = gd && gd.group_id != null ? String(gd.group_id) : null; vil = gd && gd.village ? String(gd.village.id) : null; } catch (e) {}
-        const plan = { id: Date.now().toString(36), ts: Date.now(), want: n > 0 ? n : null, types: test ? [{ spear: 1, sword: 1, spy: 1 }] : types, test, prevGroup: prev, village: vil,
-                       targets: rows.map((r) => ({ id: r.id, open: r.open, dorf: r.dorf, href: r.href })), alloc: null, seq: SEQ, pos: -1 };
+        const groups = now.groups.map(String);
+        const plan = { id: Date.now().toString(36), ts: Date.now(), want: n > 0 ? n : null, types, test: !!now.test,
+                       res: Object.assign({}, now.res), group: groups.length === 1 ? groups[0] : "0", allowed: null,
+                       prevGroup: prev, village: vil, seq: SEQ, pos: -1, alloc: null,
+                       targets: rows.map((r) => ({ id: r.id, open: r.open, dorf: r.dorf, href: r.href })) };
+        go.disabled = true;
+        if (groups.length > 1) {
+          // mehrere Gruppen: Dörfer jeder Gruppe einmal lesen (mit Abstand), Tabs dann mit „alle“ + Filter
+          try {
+            const ids = new Set();
+            for (const [k, g] of groups.entries()) {
+              msg.textContent = `Lese Gruppe ${k + 1} von ${groups.length} …`;
+              const u = new URL(rows[0].href, location.href); u.searchParams.set("group", g);
+              const d = await fetchDoc(u.toString());
+              d.querySelectorAll("[data-village-id]").forEach((e) => ids.add(String(e.getAttribute("data-village-id"))));
+              await sleep(OPEN_GAP);
+            }
+            plan.allowed = [...ids];
+          } catch (e) { msg.innerHTML = `<span class="err">Gruppen konnten nicht gelesen werden.</span>`; go.disabled = false; return; }
+        }
         ls.set(KEY, plan);
         if (SEQ) { goTarget(plan, 0); return; }
-        let g = ls.get(KG, null);
-        const msg = b.querySelector(".sdh-msg"), btn = b.querySelector(".sdh-go");
         let blocked = 0, i = 0;
-        btn.disabled = true;
-        // Nacheinander öffnen, höchstens 4 pro Sekunde (Spielregel: nicht mehr als 5 Anfragen pro Sekunde)
         const next = () => {
-          const r = rows[i];
-          const u = new URL(r.href, location.href);
-          if (g) u.searchParams.set("group", g);
-          u.searchParams.set("sdh", plan.id);
-          u.searchParams.set("sdt", String(i));
-          if (!window.open(u.toString(), "_blank")) blocked++;
+          if (!window.open(targetUrl(plan, i), "_blank")) blocked++;
           i++;
           msg.textContent = `Öffne ${i} von ${rows.length} …`;
-          if (i < rows.length) {
-            if (!g) {
-              // Gruppen-ID noch unbekannt: Der erste Tab liest sie aus und wechselt selbst zur Gruppe.
-              // Erst dann die übrigen öffnen – gleich mit der richtigen Gruppe, ohne zweites Laden.
-              msg.textContent = `Suche Gruppe „${groupName()}“ im ersten Tab …`;
-              let waited = 0;
-              const poll = () => {
-                g = ls.get(KG, null);
-                if (g || waited >= 10000) { setTimeout(next, OPEN_GAP); return; }
-                waited += 250; setTimeout(poll, 250);
-              };
-              poll();
-              return;
-            }
-            setTimeout(next, OPEN_GAP); return;
-          }
-          btn.disabled = false;
+          if (i < rows.length) { setTimeout(next, OPEN_GAP); return; }
+          go.disabled = false;
           msg.innerHTML = blocked
-            ? `<b style="color:#b00">${blocked} von ${rows.length} Tabs wurden vom Browser blockiert.</b> Pop-ups für diese Seite erlauben (Symbol rechts in der Adresszeile) und nochmal drücken.`
-            : `${rows.length} Massen-Unterstützungen geöffnet${n > 0 ? ` – ${n} Pakete` : " – so viele Pakete wie möglich"}.`;
+            ? `<span class="err">${blocked} von ${rows.length} Tabs wurden vom Browser blockiert.</span> Pop-ups für diese Seite erlauben (Symbol rechts in der Adresszeile) und nochmal drücken.`
+            : `✔ ${rows.length} Massen-Unterstützungen geöffnet – ${n > 0 ? fmt(n) + " Pakete" : "so viele Pakete wie möglich"}.`;
         };
         next();
       };
@@ -189,7 +307,7 @@
     return true;
   }
 
-  // ------------------------------------------------------------------ Massen-Unterstützung
+  // ------------------------------------------------------------------ Massen-Unterstützung lesen
   // Spalten → Einheit: aus den Einheiten-Bildern/-Links der Kopfzeile
   function unitOfHeader(th) {
     if (th.querySelector("table")) return null;          // Rahmen-Zelle mit ganzer Tabelle darin – keine Spaltenüberschrift
@@ -269,15 +387,17 @@
     if (cb.checked !== on) { cb.checked = on; cb.dispatchEvent(new Event("change", { bubbles: true })); }
   }
 
-  function packagesOf(v, types) {
-    // Pakete je Variante aus EINEM Dorf, optionale Einheiten (Späher) zählen nicht mit
-    const left = Object.assign({}, v.units), res = [];
+
+  function packagesOf(v, types, res) {
+    // Pakete je Variante aus EINEM Dorf (erst Dual, dann Flex); Reserve bleibt stehen; Späher zählen nicht mit
+    const left = {}, out = [];
+    for (const [u, n] of Object.entries(v.units)) left[u] = Math.max(0, n - ((res && res[u]) || 0));
     for (const t of types) {
       const req = Object.entries(t).filter(([u]) => !OPTIONAL.has(u));
       const n = Math.max(0, Math.min(...req.map(([u, k]) => Math.floor((left[u] || 0) / k))));
-      if (n > 0) { req.forEach(([u, k]) => { left[u] -= n * k; }); res.push({ t, n }); }
+      if (n > 0) { req.forEach(([u, k]) => { left[u] -= n * k; }); out.push({ t, n }); }
     }
-    return { res, left };
+    return { res: out, left };
   }
 
   function share(total, targets) {
@@ -300,10 +420,11 @@
     return out;
   }
 
+
   function makeAlloc(plan, vill) {
     // Jedes Dorf schickt in jedes Ziel: Die Pakete eines Ziels werden anteilig zur Stärke der Dörfer aufgeteilt
     // (stärkeres Dorf = mehr Pakete), so verteilt sich die Deff breit. Ein Paket kommt trotzdem immer aus EINEM Dorf.
-    const pk = vill.map((v) => Object.assign({ vid: v.vid, spy: v.units.spy || 0 }, packagesOf(v, plan.types)))
+    const pk = vill.map((v) => Object.assign({ vid: v.vid, spy: Math.max(0, (v.units.spy || 0) - ((plan.res && plan.res.spy) || 0)) }, packagesOf(v, plan.types, plan.res)))
       .map((p) => Object.assign(p, { n: p.res.reduce((a, r) => a + r.n, 0) })).filter((p) => p.n > 0);
     const cap = pk.reduce((s, p) => s + p.n, 0);
     const total = Math.min(plan.want == null ? cap : plan.want, cap, plan.targets.reduce((s, t) => s + t.open, 0));
@@ -365,117 +486,73 @@
     return { alloc, shares, cap, total };
   }
 
+
   function setVal(inp, v) {
     inp.value = v ? String(v) : "";
     for (const ev of ["input", "change", "keyup"]) inp.dispatchEvent(new Event(ev, { bubbles: true }));
     if (window.jQuery) { try { window.jQuery(inp).trigger("change"); } catch (e) {} }
   }
 
-  function groupCheck(banner) {
-    // Gruppe „SD“ finden (Gruppenmenü der Seite), ID merken; andere Gruppe offen -> Knopf zum Wechseln
-    const want = groupName().toLowerCase();
-    const clean = (s) => s.replace(/[[\]<>]/g, "").trim().toLowerCase();
-    let gid = null, current = null;
-    for (const a of document.querySelectorAll('a[href*="group="]')) {
-      const m = a.href.match(/[?&]group=(\d+)/);
-      if (m && clean(a.textContent) === want) gid = m[1];
-    }
-    for (const s of document.querySelectorAll(".group-menu-item, .vis_item strong, #group_table strong, strong.group-menu-item")) {
-      if (s.tagName === "STRONG" || s.classList.contains("selected")) current = clean(s.textContent);
-    }
-    const urlG = new URL(location.href).searchParams.get("group");
-    if (gid) ls.set(KG, gid);
-    const onSd = current === want || (gid && urlG === gid);
-    if (!onSd && gid) {
-      const u = new URL(location.href); u.searchParams.set("group", gid);
-      if (!u.searchParams.get("sdg")) {
-        // einmal selbst zur Gruppe wechseln (Merker sdg verhindert eine Schleife)
-        u.searchParams.set("sdg", "1");
-        banner.insertAdjacentHTML("beforeend", `<div style="margin-top:6px">Wechsle zur Gruppe „${esc(groupName())}“ …</div>`);
-        if (SEQ) {
-          banner.insertAdjacentHTML("beforeend", `<div style="margin-top:6px"><b>Gruppe gewechselt – bitte die Schnellleiste gleich nochmal antippen.</b></div>`);
-        }
-        location.replace(u.toString());
-        return "redirect";
-      }
-      banner.insertAdjacentHTML("beforeend", `<div style="margin-top:6px"><b style="color:#b00">Gruppe „${esc(groupName())}“ ließ sich nicht öffnen.</b>
-        <a class="btn" href="${esc(u.toString())}">Nochmal versuchen</a></div>`);
-      return false;
-    }
-    if (!onSd && !gid) {
-      banner.insertAdjacentHTML("beforeend", `<div style="margin-top:6px;color:#b00">Gruppe „${esc(groupName())}“ nicht gefunden – bitte oben in der Gruppenauswahl wählen.</div>`);
-      return false;
-    }
-    return true;
-  }
 
+  // ------------------------------------------------------------------ Navigation, Gruppe zurück, Handy-Modus
   function targetUrl(plan, i) {
     const u = new URL(plan.targets[i].href, location.href);
-    const g = ls.get(KG, null);
-    if (g) u.searchParams.set("group", g);
+    u.searchParams.set("group", plan.group || "0");
     u.searchParams.set("sdh", plan.id);
     u.searchParams.set("sdt", String(i));
     return u.toString();
   }
   function goTarget(plan, i) {
-    const w = (() => { try { return window.top; } catch (e) { return window; } })() || window;
+    let w = window;
+    try { w = window.top || window; } catch (e) {}
     w.location.href = targetUrl(plan, i);
   }
   function resetGroup(plan, el) {
-    const gid = ls.get(KG, null);
-    if (plan.prevGroup == null || !gid || String(plan.prevGroup) === String(gid)) { if (el) el.textContent = "Gruppe war schon richtig."; return; }
+    if (plan.prevGroup == null || String(plan.prevGroup) === String(plan.group || "0")) { if (el) el.textContent = "Gruppe war schon richtig."; return; }
     const v = plan.village || new URL(location.href).searchParams.get("village") || "";
     fetch(`${location.origin}/game.php?${v ? "village=" + v + "&" : ""}screen=overview&group=${encodeURIComponent(plan.prevGroup)}`, { credentials: "same-origin" })
-      .then(() => { if (el) el.textContent = "Gruppe wieder auf die vorherige gestellt."; }).catch(() => {});
+      .then(() => { if (el) el.textContent = "✔ Gruppe wieder auf die vorherige gestellt."; }).catch(() => {});
   }
   function seqButtons(host, plan, done) {
-    // Weiter-Knöpfe für den Handy-Modus: nächstes Ziel bzw. Abschluss
     const n = plan.targets.length;
     let nxt = done + 1;      // Ziele ohne Pakete überspringen
     while (nxt < n && plan.shares && !plan.shares[nxt]) nxt++;
-    const d = (host.ownerDocument || document).createElement("div");
-    d.style.cssText = "margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center";
+    const d = host.ownerDocument.createElement("div");
+    d.className = "wd-foot";
     d.innerHTML = nxt < n
-      ? `<button type="button" class="btn sdh-next" style="font-size:15px;padding:8px 12px">Nächstes Ziel (${nxt + 1}/${n}) →</button>
-         <button type="button" class="btn sdh-stop">Beenden</button>`
-      : `<b>Alle ${n} Ziele durch.</b> <button type="button" class="btn sdh-stop">Fertig – Gruppe zurückstellen</button>`;
+      ? `<button type="button" class="wd-btn wd-stop">Beenden</button><button type="button" class="wd-go wd-next">Nächstes Ziel (${nxt + 1}/${n}) →</button>`
+      : `<b>Alle ${n} Ziele durch.</b><button type="button" class="wd-go wd-stop">Fertig – Gruppe zurückstellen</button>`;
     host.appendChild(d);
-    const info = (host.ownerDocument || document).createElement("div");
-    info.style.cssText = "font-size:11px;color:#6b5420;margin-top:4px";
+    const info = host.ownerDocument.createElement("div");
+    info.className = "wd-hint";
     host.appendChild(info);
-    const nb = d.querySelector(".sdh-next");
+    const nb = d.querySelector(".wd-next");
     if (nb) nb.onclick = () => { const p = ls.get(KEY, plan); p.pos = done; ls.set(KEY, p); goTarget(p, nxt); };
-    d.querySelector(".sdh-stop").onclick = () => { const p = ls.get(KEY, plan); p.seq = false; ls.set(KEY, p); resetGroup(p, info); d.remove(); };
+    d.querySelector(".wd-stop").onclick = () => { const p = ls.get(KEY, plan); p.seq = false; ls.set(KEY, p); resetGroup(p, info); d.remove(); };
   }
+  function anchorEl() { return document.querySelector("#content_value") || document.body; }
   function seqPanel() {
-    // Handy-Modus ohne Ziel in der Adresse (z. B. nach dem Abschicken): Wo geht es weiter?
     const plan = ls.get(KEY, null);
-    const anchor = document.querySelector("#content_value") || document.body;
+    const a = anchorEl();
+    a.querySelectorAll(":scope > .sdh-box").forEach((x) => x.remove());
     if (!plan || !plan.seq || Date.now() - plan.ts > PLAN_TTL) {
-      anchor.insertBefore(box("<b>🛡️ Warden</b> · Im Forum im SD-Thread antippen, dann geht es los."), anchor.firstChild);
+      a.insertBefore(card(document, "", "Im Forum im SD-Thread antippen, dann geht es los."), a.firstChild);
       return;
     }
-    const b = box(`<b>🛡️ Warden</b>${plan.test ? ' <b style="color:#b00">TEST</b>' : ""} · Ziel ${plan.pos + 1} von ${plan.targets.length} erledigt.`);
-    anchor.insertBefore(b, anchor.firstChild);
-    seqButtons(b, plan, plan.pos);
+    const c = card(document, `${plan.test ? '<span class="wd-test">TEST</span>' : ""}<span class="wd-stat"><span class="wd-pill">Ziel ${plan.pos + 1} von ${plan.targets.length} erledigt</span></span>`, "");
+    a.insertBefore(c, a.firstChild);
+    seqButtons(c.querySelector(".wd-body"), plan, plan.pos);
   }
-
-  function markLoaded(plan, ti, banner) {
-    // Alle Tabs geladen? Dann die Gruppe wieder auf die vorherige stellen (ein einziger Seitenaufruf im Hintergrund)
-    if (plan.seq) return;          // Handy-Modus: erst am Ende per Knopf
+  function markLoaded(plan, ti, body) {
+    // PC: Alle Tabs geladen? Dann die Gruppe wieder auf die vorherige stellen (ein Seitenaufruf im Hintergrund)
+    if (plan.seq) return;
     try { localStorage.setItem(`sdh_l_${plan.id}_${ti}`, "1"); } catch (e) { return; }
     const all = plan.targets.every((t, i) => localStorage.getItem(`sdh_l_${plan.id}_${i}`));
-    const gid = ls.get(KG, null);
-    if (!all || plan.prevGroup == null || !gid || String(plan.prevGroup) === String(gid)) return;
-    if (localStorage.getItem(`sdh_reset_${plan.id}`)) return;
+    if (!all || localStorage.getItem(`sdh_reset_${plan.id}`)) return;
     localStorage.setItem(`sdh_reset_${plan.id}`, "1");
-    const v = plan.village || new URL(location.href).searchParams.get("village") || "";
     setTimeout(() => {
-      fetch(`${location.origin}/game.php?${v ? "village=" + v + "&" : ""}screen=overview&group=${encodeURIComponent(plan.prevGroup)}`,
-            { credentials: "same-origin" })
-        .then(() => banner.insertAdjacentHTML("beforeend", `<div style="font-size:11px;color:#6b5420">Alle Tabs geladen – Gruppe wieder auf die vorherige gestellt.</div>`))
-        .catch(() => {});
-      // alte Merker aufräumen
+      const el = document.createElement("div"); el.className = "wd-hint"; body.appendChild(el);
+      resetGroup(plan, el);
       try { Object.keys(localStorage).filter((k) => /^sdh_(l|reset)_/.test(k) && !k.includes(plan.id)).forEach((k) => localStorage.removeItem(k)); } catch (e) {}
     }, OPEN_GAP);
   }
@@ -484,85 +561,81 @@
     const p = new URL(location.href).searchParams;
     const pid = p.get("sdh"), ti = parseInt(p.get("sdt") || "", 10);
     if (!pid || isNaN(ti)) return;
+    learnGroups(document);
     const plan = ls.get(KEY, null);
-    const anchor = document.querySelector("#content_value") || document.body;
-    anchor.querySelectorAll(":scope > .sdh-box").forEach((x) => x.remove());
-    const banner = box("<b>🛡️ Warden</b> ");
-    anchor.insertBefore(banner, anchor.firstChild);
+    const a = anchorEl();
+    a.querySelectorAll(":scope > .sdh-box").forEach((x) => x.remove());
     if (!plan || plan.id !== pid || Date.now() - plan.ts > PLAN_TTL || !plan.targets[ti]) {
-      banner.insertAdjacentHTML("beforeend", "Dieser Tab gehört zu einem alten Plan – im Forum neu öffnen.");
+      a.insertBefore(card(document, "", "Dieser Tab gehört zu einem alten Plan – im Forum neu öffnen."), a.firstChild);
       return;
     }
     const tgt = plan.targets[ti];
-    banner.insertAdjacentHTML("beforeend", `${plan.test ? '<b style="color:#b00">TEST</b> ' : ""}· Ziel <b>ID ${esc(tgt.id)}</b> ${esc(tgt.dorf)} (${tgt.open} offen)`);
-    const gc = groupCheck(banner);
-    if (gc !== "redirect") markLoaded(plan, ti, banner);
-    if (gc !== true) return;
-    const vill = readVillages();
-    if (!vill.length) {
-      banner.insertAdjacentHTML("beforeend", "<div style='color:#b00'>Keine Truppenfelder gefunden – ist das die Massen-Unterstützung? Bitte Screenshot an Maltox.</div>");
-      return;
-    }
-    // Den Plan rechnet nur der erste Tab; alle anderen übernehmen ihn (gleiche Truppen nie doppelt verplanen)
+    const c = card(document,
+      `${plan.test ? '<span class="wd-test">TEST</span>' : ""}<span class="wd-sub">Ziel ${ti + 1}/${plan.targets.length} · ID ${esc(tgt.id)} · ${esc(tgt.dorf)}</span>
+       <span class="wd-stat"><span class="wd-pill">${fmt(tgt.open)} offen</span></span>`, `<div class="wd-big">Wird vorbereitet …</div>`);
+    a.insertBefore(c, a.firstChild);
+    const body = c.querySelector(".wd-body"), big = c.querySelector(".wd-big");
+    markLoaded(plan, ti, body);
+    let vill = readVillages();
+    if (!vill.length) { big.innerHTML = `<span class="err">Keine Dörfer-Tabelle gefunden – ist das die Massen-Unterstützung?</span>`; return; }
+    if (plan.allowed) { const ok = new Set(plan.allowed); vill.forEach((v) => { v.skip = !ok.has(v.vid); }); }
+    const use = vill.filter((v) => !v.skip);
+    // Den Plan rechnet nur der erste Tab; alle anderen übernehmen ihn
     let cur = ls.get(KEY, plan);
     if (!cur.alloc) {
-      const r = makeAlloc(cur, vill);
+      const r = makeAlloc(cur, use);
       cur = Object.assign({}, cur, { alloc: r.alloc, shares: r.shares, cap: r.cap, total: r.total });
       const again = ls.get(KEY, null);
       if (again && again.id === cur.id && again.alloc) cur = again; else ls.set(KEY, cur);
     }
     const mine = cur.alloc[ti] || {};
     const used = new Set();
-    Object.values(mine).forEach((a) => Object.keys(a).forEach((u) => { if (u !== "_p" && a[u] > 0) used.add(u); }));
+    Object.values(mine).forEach((x) => Object.keys(x).forEach((u) => { if (u !== "_p" && x[u] > 0) used.add(u); }));
     const tick = () => {
-      // 1) Oben genau die Einheiten anhaken, die verschickt werden; 2) Haken je Dorf setzen bzw. entfernen
       for (const [u, hc] of Object.entries(HEAD_CB)) setChecked(hc, used.has(u));
       for (const v of vill) setChecked(v.cb, !!(mine[v.vid] && mine[v.vid]._p));
     };
     const apply = () => {
-      // 2) Felder füllen (erscheinen erst nach dem Haken)
       let pk = 0, nv = 0, spy = 0, miss = 0;
+      const list = [];
       for (const v of vill) {
-        const a = mine[v.vid] || {};
-        if (!a._p) continue;
+        const x = mine[v.vid] || {};
+        if (!x._p) continue;
         for (const [u, td] of Object.entries(v.cells)) {
           const inp = td.querySelector('input:not([type="checkbox"])');
-          // nie mehr eintragen, als das Dorf hat (gesperrte Felder = keine Truppen dieser Art)
-          if (inp) setVal(inp, inp.disabled ? 0 : Math.min(a[u] || 0, v.units[u] || 0)); else if (a[u]) miss++;
+          if (inp) setVal(inp, inp.disabled ? 0 : Math.min(x[u] || 0, v.units[u] || 0)); else if (x[u]) miss++;
         }
-        pk += a._p; nv++; spy += a.spy || 0;
+        pk += x._p; nv++; spy += x.spy || 0;
+        list.push(`<span class="wd-v">${esc(v.name || v.vid)}: <b>${x._p}</b></span>`);
       }
-      return { pk, nv, spy, miss };
+      return { pk, nv, spy, miss, list };
     };
-    // kurz warten, damit andere Skripte (z. B. MoleBot) nicht hinterher überschreiben
-    setTimeout(() => {
-      tick();
-      setTimeout(finish, 250);
-    }, 900);
+    setTimeout(() => { tick(); setTimeout(finish, 250); }, 900);     // nach anderen Skripten (z. B. MoleBot)
     function finish() {
       const r = apply();
-      // Diagnose: was wurde gelesen?
-      const units = [...new Set(vill.flatMap((v) => Object.keys(v.cells)))];
-      const mineV = Object.keys(mine).filter((k) => mine[k]._p);
-      banner.insertAdjacentHTML("beforeend", `<div style="font-size:11px;color:#6b5420">Gelesen: ${vill.length} Dörfer, ${vill.filter((v) => v.cb).length} Haken, Einheiten: ${esc(units.join(", ") || "keine")} · für dieses Ziel: ${mineV.length} Dörfer${mineV.length ? " (" + esc(mineV.map((k) => (vill.find((v) => v.vid === k) || {}).name || k).join(", ")) + ")" : ""} · Paket: ${esc(cur.types.map(fmtPkg).join(" oder "))}</div>`);
-      if (r.miss) banner.insertAdjacentHTML("beforeend", `<div style="color:#b00">Bei ${r.miss} Einheiten fehlte das Eingabefeld nach dem Haken – bitte Screenshot an Maltox.</div>`);
       const sum = cur.shares ? cur.shares.reduce((s, x) => s + x, 0) : 0;
-      banner.insertAdjacentHTML("beforeend", r.pk
-        ? `<div style="margin-top:4px;font-size:14px"><b>${r.pk} Pakete</b> aus ${r.nv} ${r.nv === 1 ? "Dorf" : "Dörfern"} vorausgewählt${r.spy ? "" : " (ohne Späher)"} – prüfen und abschicken.</div>
-           <div style="font-size:11px;color:#6b5420">Plan: ${sum} von ${cur.cap} möglichen Paketen auf ${cur.targets.length} Ziele verteilt.</div>`
-        : `<div style="margin-top:4px"><b>Für dieses Ziel bleibt nichts übrig</b> (insgesamt ${cur.cap} Pakete möglich, ${sum} verteilt).</div>`);
+      const units = [...new Set(vill.flatMap((v) => Object.keys(v.cells)))];
+      big.innerHTML = r.pk
+        ? `<b>${fmt(r.pk)} Pakete</b> aus ${r.nv} ${r.nv === 1 ? "Dorf" : "Dörfern"} vorausgewählt${r.spy ? "" : " (ohne Späher)"} – prüfen und abschicken.`
+        : `<b style="color:#7a6038">Für dieses Ziel bleibt nichts übrig.</b>`;
+      body.insertAdjacentHTML("beforeend", `${r.list.length ? `<div class="wd-vs">${r.list.join("")}</div>` : ""}
+        ${r.miss ? `<div class="err">Bei ${r.miss} Einheiten fehlte das Eingabefeld – bitte Screenshot an Maltox.</div>` : ""}
+        <details><summary>Details</summary>Plan: ${fmt(sum)} von ${fmt(cur.cap)} möglichen Paketen auf ${cur.targets.length} Ziele ·
+          Pakete: ${esc(cur.types.map(pkgText).join(" / "))} · Reserve: ${esc(RES_UNITS.filter((u) => cur.res && cur.res[u]).map((u) => fmt(cur.res[u]) + " " + NAME[u]).join(", ") || "keine")} ·
+          gelesen: ${vill.length} Dörfer${plan.allowed ? ` (${use.length} in den gewählten Gruppen)` : ""}, Einheiten: ${esc(units.join(", "))}</details>`);
       if (cur.seq) {
-        const p = ls.get(KEY, cur); p.pos = ti; ls.set(KEY, p);
-        banner.insertAdjacentHTML("beforeend", `<div style="font-size:12px;margin-top:4px">Erst abschicken, dann (nach dem Neuladen) die Schnellleiste antippen und weiter.</div>`);
-        seqButtons(banner, p, ti);
+        const pp = ls.get(KEY, cur); pp.pos = ti; ls.set(KEY, pp);
+        body.insertAdjacentHTML("beforeend", `<div class="wd-hint">Erst abschicken, dann (nach dem Neuladen) die Schnellleiste antippen und weiter.</div>`);
+        seqButtons(body, pp, ti);
       }
-    };
+    }
   }
 
   const q = new URL(location.href).searchParams;
   const isForum = /forum\.php/.test(location.pathname) || q.get("screen") === "forum";
   const isCall = q.get("screen") === "place" && q.get("mode") === "call";
-  if (isForum) { if (!forumPage() && SEQ) { const m = "Warden: Keine SD-Tabelle gefunden – bitte im SD-Thread antippen."; if (window.UI && UI.ErrorMessage) UI.ErrorMessage(m); else alert(m); } }
-  else if (isCall && q.get("sdh")) callPage();
+  if (isForum) {
+    if (!forumPage() && SEQ) { const m = "Warden: Keine SD-Tabelle gefunden – bitte im SD-Thread antippen."; if (window.UI && UI.ErrorMessage) UI.ErrorMessage(m); else alert(m); }
+  } else if (isCall && q.get("sdh")) callPage();
   else if (SEQ) seqPanel();
 })();

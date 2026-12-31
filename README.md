@@ -32,16 +32,16 @@ damit Raider weiß, wo die Einstellungen liegen. Alte Profile aus Mass Scavenge 
 
 Stammesdeff aus dem Stammesforum verschicken (SD-Thread mit Tabelle „ID · Dorf · Spieler · offen“, z. B. von MoleBot).
 
-- **Im Forum** erscheint über der Tabelle ein Kasten: Anzahl Pakete eingeben (leer = so viele wie möglich) → **Massen-UT öffnen**.
-  Die Links der Spalte „offen“ gehen nacheinander in neuen Tabs auf – höchstens 4 pro Sekunde (Spielregel: max. 5 Anfragen/Sekunde).
-- **Anteilig verteilt:** Wer doppelt so viel offen hat, bekommt doppelt so viele Pakete – nie mehr als offen.
-- **Auf jeder Massen-Unterstützung** sind die Truppen schon eingetragen, du drückst nur noch auf Abschicken.
-  Die Paketgröße liest das Skript aus dem Beitrag („1 Paket = 100 Speerträger · 100 Schwertkämpfer · 5 Späher“, auch Speer/SKav/Späher).
-- **Nur Gruppe „SD“** (Name im Kasten änderbar): Die Tabs öffnen direkt mit dieser Gruppe. Beim allerersten Mal liest der erste Tab die Gruppe aus und wechselt selbst; die übrigen Tabs öffnen erst danach. Sind alle Tabs geladen, stellt das Skript die Gruppe wieder auf die vorher gewählte zurück.
-- **Jedes Dorf schickt in jedes Ziel** (anteilig zu seiner Stärke), so verteilt sich die Deff breit. Ein Paket kommt trotzdem immer aus einem Dorf.
-  Späher sind optional – fehlen sie, geht das Paket ohne raus; vorhandene Späher werden gleichmäßig auf die Ziele verteilt.
-- Alle Tabs teilen sich einen Plan: Kein Dorf wird für zwei Ziele doppelt verplant.
-- Gebucht wird wie bisher über MoleBot. Das Skript stellt keine eigenen Anfragen ans Spiel und schickt nichts ab.
+- **Im Forum** erscheint über der Tabelle der Warden-Kasten:
+  - **Pakete:** Dual (100 Speer · 100 Schwert · 5 Späher), Flex (100 Speer · 25 SKav · 5 Späher) oder beides – dann erst Dual, Rest als Flex.
+  - **Anzahl:** leer = so viele wie möglich.
+  - **Reserve je Dorf:** Speer, Schwert, SKav, Späher, die in jedem Dorf stehen bleiben.
+  - **Gruppen:** keine gewählt = alle Dörfer, eine oder mehrere wählbar.
+- **Anteilig verteilt:** Wer doppelt so viel offen hat, bekommt doppelt so viele Pakete. Jedes Dorf schickt anteilig in jedes Ziel.
+  Ein Paket kommt immer aus einem Dorf; Späher sind optional.
+- **Auf jeder Massen-Unterstützung** sind Einheiten-Haken, Dorf-Haken und Anzahlen gesetzt – nur noch abschicken.
+- Tabs gehen nacheinander auf (höchstens 4 pro Sekunde). Danach stellt Warden die vorher gewählte Gruppe wieder ein.
+- Gebucht wird wie bisher über MoleBot. Warden schickt nichts selbst ab.
 
 **Einbinden (Tampermonkey):** <https://raw.githubusercontent.com/Maltox-DS/ds-scripts/main/sdHelfer.user.js?v=200> öffnen → Installieren.
 Ab Version 2.0 ist das nur ein Lader: Neue Stände kommen von selbst (spätestens nach 5 Minuten), Tampermonkey muss nicht mehr aktualisiert werden.

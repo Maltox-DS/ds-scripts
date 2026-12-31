@@ -12,7 +12,7 @@
  */
 (function () {
     'use strict';
-    var VERSION = '1.2.1';
+    var VERSION = '1.2.2';
     if (window.__raider && window.__raider.open) { window.__raider.open(); return; }
     if (typeof game_data === 'undefined' || typeof $ === 'undefined') { alert('Raider bitte im Spiel starten.'); return; }
 
@@ -329,7 +329,7 @@
     /* Ein Dorf: freie Stufen bestimmen, Laufzeit festlegen, Truppen so verteilen, dass die Beute pro Stunde am größten ist */
     function planVillage(v, p, T0) {
         var id = String(v.village_id), now = nowMs(), rule = (cfg.villages || {})[id] || {}, o = cfg.opts || {}, sd = sdata && sdata.villages ? sdata.villages[id] || {} : {};
-        var res = { id: id, v: v, pid: p.id, sq: {}, notes: [], loot: 0, end: 0 };
+        var res = { id: id, v: v, pid: p.id, sq: {}, notes: [], why: {}, loot: 0, end: 0 };
         if (v.has_rally_point === false) { res.notes.push('kein Versammlungsplatz'); return res; }
         if (rule.never) { res.notes.push('nie'); res.off = true; return res; }
         var running = [], free = [], scavUnits = {};
@@ -347,10 +347,8 @@
         if (!free.length) { res.notes.push(running.length ? 'alle Stufen unterwegs' : 'keine Stufe frei'); return res; }
         var T = (T0 - now) / 1000;
         if (o.align && res.end > T0) { T = (res.end - now) / 1000; res.notes.push('mit Stufe bis ' + hm(res.end)); }
-        if (o.storage && sd.full && sd.full * 1000 < now + T * 1000) {
-            var Tf = Math.max((sd.full * 1000 - now) / 1000, (+o.storage_min || 60) * 60);
-            if (Tf < T) { T = Tf; res.notes.push('Speicher voll ' + hm(sd.full * 1000)); }
-        }
+        /* Speicher vorher voll: nur Hinweis. Kürzen hilft nicht – genau dann ist ja kein Platz mehr – und kostet fast die ganze Beute. */
+        if (o.storage && sd.full && sd.full * 1000 < now + T * 1000) { res.notes.push(sd.full * 1000 <= now ? 'Speicher voll' : 'Speicher voll ' + hm(sd.full * 1000)); res.why.storage = 1; }
         if (o.plans && sd.plan && sd.plan * 1000 < now + T * 1000) { res.notes.push('Angriffsplan ' + hm(sd.plan * 1000)); res.off = true; return res; }
         if (!(T > 60)) { res.notes.push('Rückkehrzeit zu nah'); return res; }
         /* erlaubte Truppen */
@@ -361,7 +359,7 @@
             var pu = (p.units || {})[u] || {};
             if (!pu.on || !CARRY[u]) return;
             if (only && only.indexOf(u) < 0) return;
-            if (u === 'light' && o.farm_lk && sd.farm) return;
+            if (u === 'light' && o.farm_lk && sd.farm) { if (+home[u] > 0) res.why.farm = 1; return; }
             var keep = rule.res && rule.res[u] != null ? +rule.res[u] : (+pu.res || 0);
             if (o.res_scav) keep = Math.max(0, keep - (scavUnits[u] || 0));
             var n = (+home[u] || 0) - keep;
@@ -412,6 +410,10 @@
             res.end = Math.max(res.end, now + d);
         });
         res.rate = best.rate * 3600;
+        /* bleiben erlaubte Truppen übrig, reicht die Laufzeit nicht für alle */
+        var usedCap = 0;
+        Object.keys(res.sq).forEach(function (k) { usedCap += capOf(res.sq[k].units); });
+        if (usedCap < C * 0.97) { res.why.time = 1; res.notes.push('Zeit zu kurz für alle Truppen'); }
         return res;
     }
     function recalc() {
@@ -519,7 +521,7 @@
         '#rd .rd-hint{color:var(--muted);font-size:12.5px}#rd .rd-hint b{color:var(--ink);font-weight:600}' +
         '#rd .rd-chips{display:flex;gap:6px;flex-wrap:wrap}#rd .c{padding:6px 12px;border-radius:999px;background:rgba(0,0,0,.25);color:var(--muted);opacity:.55;cursor:pointer;font-size:13px;user-select:none;border:1px solid var(--rule);text-decoration:line-through;text-decoration-color:rgba(184,170,150,.5)}' +
         '#rd .c.on{opacity:1;color:var(--ink);background:rgba(217,164,65,.10);border-color:var(--line2);text-decoration:none}#rd .c:hover{border-color:var(--gold)}#rd .c small{color:var(--goldhi);margin-left:5px;font-size:11px;font-weight:600}#rd .c.sel{border-color:var(--gold);box-shadow:0 0 12px -3px rgba(217,164,65,.6)}' +
-        '#rd .rd-prof{padding:12px 14px 14px;margin-bottom:10px;border-radius:14px;background:linear-gradient(160deg,var(--paper2),var(--paper) 60%,var(--bg2));box-shadow:0 0 0 1px var(--line)}#rd .rd-prof .rd-lbl{margin-top:12px}#rd .rd-ph{display:flex;align-items:baseline;gap:10px}#rd .rd-ph b{font:600 17px Cinzel,"Times New Roman",serif;letter-spacing:.03em;color:var(--ink)}#rd .rd-ttl{font:600 19px Cinzel,"Times New Roman",serif;letter-spacing:.03em;color:var(--goldhi)}#rd .rd-no{display:inline-grid;place-items:center;min-width:24px;height:24px;border-radius:999px;font:700 12px Inter,sans-serif;color:#1A1206;background:linear-gradient(180deg,var(--goldhi),var(--gold))}#rd input.rd-name{flex:1;min-width:120px;font:600 17px Cinzel,"Times New Roman",serif;color:var(--ink);background:transparent;border:1px solid transparent;border-radius:8px;padding:3px 6px;outline:none}#rd input.rd-name:hover,#rd input.rd-name:focus{border-color:var(--line2)}#rd .rd-tools{display:flex;gap:6px;margin-left:auto}#rd .rd-tools b{min-width:30px;height:30px;padding:0 8px;border-radius:999px;display:grid;place-items:center;cursor:pointer;color:var(--muted);font-weight:400;border:1px solid var(--rule);background:rgba(0,0,0,.25);font-size:12px}#rd .rd-tools b:hover{border-color:var(--gold);color:var(--goldhi)}#rd .rd-tools b.rd-del{color:var(--badt);border-color:rgba(217,75,69,.5);font-weight:600}#rd select.rd-sel{background:rgba(0,0,0,.35);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:6px 10px;font:14px Inter,sans-serif;color-scheme:dark;min-width:180px}#rd .rd-ph{align-items:center}#rd .rd-nav{display:flex;gap:4px;margin:0 18px 14px;padding:4px;border-radius:12px;background:rgba(0,0,0,.3);border:1px solid var(--line)}#rd .rd-nav span{flex:1;text-align:center;padding:8px 6px;border-radius:9px;cursor:pointer;color:var(--muted);font-size:13.5px;font-weight:500;white-space:nowrap}#rd .rd-nav span:hover{color:var(--ink)}#rd .rd-nav span.on{background:linear-gradient(180deg,var(--goldhi),var(--gold));color:#1A1206;font-weight:600}#rd .rd-conn{font-size:12px;color:var(--ok);cursor:pointer;max-width:46%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#rd .rd-conn.off{color:var(--badt)}#rd .rd-ed{margin-top:10px;background:rgba(0,0,0,.28);border:1px solid var(--line2);border-radius:12px;padding:10px 12px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;font-size:13px}#rd .rd-ed b{color:var(--goldhi)}' +
+        '#rd .rd-prof{padding:12px 14px 14px;margin-bottom:10px;border-radius:14px;background:linear-gradient(160deg,var(--paper2),var(--paper) 60%,var(--bg2));box-shadow:0 0 0 1px var(--line)}#rd .rd-prof .rd-lbl{margin-top:12px}#rd .rd-ph{display:flex;align-items:baseline;gap:10px}#rd .rd-ph b{font:600 17px Cinzel,"Times New Roman",serif;letter-spacing:.03em;color:var(--ink)}#rd .rd-ttl{font:600 19px Cinzel,"Times New Roman",serif;letter-spacing:.03em;color:var(--goldhi)}#rd .rd-no{display:inline-grid;place-items:center;min-width:24px;height:24px;border-radius:999px;font:700 12px Inter,sans-serif;color:#1A1206;background:linear-gradient(180deg,var(--goldhi),var(--gold))}#rd input.rd-name{flex:1;min-width:120px;font:600 17px Cinzel,"Times New Roman",serif;color:var(--ink);background:transparent;border:1px solid transparent;border-radius:8px;padding:3px 6px;outline:none}#rd input.rd-name:hover,#rd input.rd-name:focus{border-color:var(--line2)}#rd .rd-tools{display:flex;gap:6px;margin-left:auto}#rd .rd-tools b{min-width:30px;height:30px;padding:0 8px;border-radius:999px;display:grid;place-items:center;cursor:pointer;color:var(--muted);font-weight:400;border:1px solid var(--rule);background:rgba(0,0,0,.25);font-size:12px}#rd .rd-tools b:hover{border-color:var(--gold);color:var(--goldhi)}#rd .rd-tools b.rd-del{color:var(--badt);border-color:rgba(217,75,69,.5);font-weight:600}#rd select.rd-sel{background:rgba(0,0,0,.35);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:6px 10px;font:14px Inter,sans-serif;color-scheme:dark;min-width:180px}#rd .rd-ph{align-items:center}#rd .rd-why{margin:0 2px 12px;line-height:1.6}#rd .rd-nav{display:flex;gap:4px;margin:0 18px 14px;padding:4px;border-radius:12px;background:rgba(0,0,0,.3);border:1px solid var(--line)}#rd .rd-nav span{flex:1;text-align:center;padding:8px 6px;border-radius:9px;cursor:pointer;color:var(--muted);font-size:13.5px;font-weight:500;white-space:nowrap}#rd .rd-nav span:hover{color:var(--ink)}#rd .rd-nav span.on{background:linear-gradient(180deg,var(--goldhi),var(--gold));color:#1A1206;font-weight:600}#rd .rd-conn{font-size:12px;color:var(--ok);cursor:pointer;max-width:46%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#rd .rd-conn.off{color:var(--badt)}#rd .rd-ed{margin-top:10px;background:rgba(0,0,0,.28);border:1px solid var(--line2);border-radius:12px;padding:10px 12px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;font-size:13px}#rd .rd-ed b{color:var(--goldhi)}' +
         '#rd .btn{font:600 15px Inter,sans-serif;padding:11px 22px;border-radius:11px;border:1px solid var(--gold);color:#1A1206;background:linear-gradient(180deg,var(--goldhi),var(--gold) 60%,var(--bronze));box-shadow:inset 0 1px 0 rgba(255,255,255,.25);cursor:pointer;transition:filter .15s,box-shadow .15s,transform .12s}' +
         '#rd .btn:hover{filter:brightness(1.08);box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 0 18px -4px rgba(217,164,65,.7)}#rd .btn:active{transform:translateY(1px)}#rd .btn:disabled{opacity:.5;cursor:default;filter:none}' +
         '#rd .btn.g{background:rgba(0,0,0,.25);color:var(--ink);border-color:var(--line2);box-shadow:none;font-size:13px;padding:7px 13px}#rd .btn.g:hover{border-color:var(--gold);color:var(--goldhi)}' +
@@ -650,6 +652,13 @@
         var ps = packs(), fails = Object.keys(sendState.failed).length;
         h += '<div class="rd-sum"><span class="rd-big">' + fmt(loot) + '</span><span><b>' + fmt(rate) + '</b>/h</span><span><b>' + vill + '</b> Dörfer · ' + sq + ' Trupps</span>' +
             (ends.length ? '<span>zurück <b>' + hm(Math.min.apply(null, ends)) + (Math.max.apply(null, ends) - Math.min.apply(null, ends) > 60000 ? '–' + hm(Math.max.apply(null, ends)) : '') + '</b></span>' : '') + '</div>';
+        var wn = { time: 0, storage: 0, farm: 0 };
+        rows.forEach(function (x) { Object.keys(x.why || {}).forEach(function (k) { wn[k]++; }); });
+        var why = [];
+        if (wn.time) why.push('<b>' + wn.time + '×</b> Laufzeit zu kurz für alle Truppen – der Rest bleibt zu Hause, längere Rückkehr nimmt mehr mit');
+        if (wn.farm) why.push('<b>' + wn.farm + '×</b> LKav bleibt fürs Farmen zu Hause (Farm-Gruppe)');
+        if (wn.storage) why.push('<b>' + wn.storage + '×</b> Speicher ist vor der Rückkehr voll');
+        if (why.length) h += '<div class="rd-hint rd-why">' + why.join('<br>') + '</div>';
         h += '<div class="rd-list"><div class="r h"><span>Dorf</span><span class="s">1</span><span class="s">2</span><span class="s">3</span><span class="s">4</span><span class="l">Beute</span><span class="l">zurück</span></div>';
         var packOf = {};
         ps.forEach(function (pk, i) { pk.forEach(function (x) { packOf[x.id] = i; }); });

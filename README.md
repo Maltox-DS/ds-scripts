@@ -31,7 +31,7 @@ damit Raider weiß, wo die Einstellungen liegen. Alte Profile aus Mass Scavenge 
 Stammesdeff aus dem Stammesforum verschicken (SD-Thread mit Tabelle „ID · Dorf · Spieler · offen“, z. B. von MoleBot).
 
 - **Im Forum** erscheint über der Tabelle ein Kasten: Anzahl Pakete eingeben (leer = so viele wie möglich) → **Massen-UT öffnen**.
-  Alle Links der Spalte „offen“ gehen auf einmal in neuen Tabs auf.
+  Die Links der Spalte „offen“ gehen nacheinander in neuen Tabs auf – höchstens 4 pro Sekunde (Spielregel: max. 5 Anfragen/Sekunde).
 - **Anteilig verteilt:** Wer doppelt so viel offen hat, bekommt doppelt so viele Pakete – nie mehr als offen.
 - **Auf jeder Massen-Unterstützung** sind die Truppen schon eingetragen, du drückst nur noch auf Abschicken.
   Die Paketgröße liest das Skript aus dem Beitrag („1 Paket = 100 Speerträger · 100 Schwertkämpfer · 5 Späher“, auch Speer/SKav/Späher).

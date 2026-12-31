@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SD-Helfer by Maltox
 // @namespace    https://github.com/Maltox-DS/ds-scripts
-// @version      1.0.0
+// @version      1.0.1
 // @description  Stammesdeff aus dem Forum: Pakete anteilig auf die offenen Zeilen verteilen, Massen-Unterstützungen öffnen und Truppen vorauswählen. Abschicken macht der Spieler.
 // @author       Maltox
 // @match        https://*.die-staemme.de/game.php*
@@ -16,7 +16,7 @@
  * Ablauf
  *  1. Im Stammesforum (SD-Thread mit Tabelle „ID · Dorf · Spieler · offen“) erscheint über der Tabelle ein Kasten:
  *     Anzahl Pakete eingeben (leer = so viele wie möglich) → „Massen-UT öffnen“.
- *     Die Links der Spalte „offen“ gehen alle auf einmal auf (Pop-ups für die Seite erlauben!).
+ *     Die Links der Spalte „offen“ gehen nacheinander auf, höchstens 4 pro Sekunde (Pop-ups für die Seite erlauben!).
  *  2. Auf jeder Massen-Unterstützung wählt das Skript die Truppen vor. Abschicken drückt der Spieler selbst.
  *
  * Regeln
@@ -25,12 +25,13 @@
  *  - Verteilung anteilig zum Offen-Wert der Zeilen (doppelt so viel offen → doppelt so viele Pakete), nie mehr als offen.
  *  - Alle Tabs rechnen denselben Plan: Der erste geöffnete Tab legt fest, welches Dorf welchem Ziel wie viel schickt,
  *    die anderen übernehmen das. So schickt kein Dorf dieselben Truppen doppelt.
- *  - Keine eigenen Anfragen ans Spiel: Das Skript liest nur die Seiten, die du öffnest.
+ *  - Keine eigenen Anfragen ans Spiel: Das Skript liest nur die Seiten, die du öffnest; Tabs gehen mit Abstand auf.
  */
 (function () {
   "use strict";
   const KEY = "sdh_plan", KG = "sdh_group", KGN = "sdh_group_name";
   const PLAN_TTL = 30 * 60 * 1000;
+  const OPEN_GAP = 260;   // ms zwischen zwei Tabs: höchstens ~4 Seitenaufrufe pro Sekunde
   const UNIT = [
     [/speer/i, "spear"], [/schwert/i, "sword"], [/axt|axtk/i, "axe"], [/bogen/i, "archer"], [/sp[äa]her/i, "spy"],
     [/leichte|lkav|\blk\b/i, "light"], [/beritten/i, "marcher"], [/schwere|skav|\bsk\b/i, "heavy"],
@@ -142,18 +143,26 @@
                        targets: rows.map((r) => ({ id: r.id, open: r.open, dorf: r.dorf })), alloc: null };
         ls.set(KEY, plan);
         const g = ls.get(KG, null);
-        let blocked = 0;
-        rows.forEach((r, i) => {
+        const msg = b.querySelector(".sdh-msg"), btn = b.querySelector(".sdh-go");
+        let blocked = 0, i = 0;
+        btn.disabled = true;
+        // Nacheinander öffnen, höchstens 4 pro Sekunde (Spielregel: nicht mehr als 5 Anfragen pro Sekunde)
+        const next = () => {
+          const r = rows[i];
           const u = new URL(r.href, location.href);
           if (g) u.searchParams.set("group", g);
           u.searchParams.set("sdh", plan.id);
           u.searchParams.set("sdt", String(i));
-          const w = window.open(u.toString(), "_blank");
-          if (!w) blocked++;
-        });
-        b.querySelector(".sdh-msg").innerHTML = blocked
-          ? `<b style="color:#b00">${blocked} von ${rows.length} Tabs wurden vom Browser blockiert.</b> Pop-ups für diese Seite erlauben (Symbol rechts in der Adresszeile) und nochmal drücken.`
-          : `${rows.length} Massen-Unterstützungen geöffnet${n > 0 ? ` – ${n} Pakete` : " – so viele Pakete wie möglich"}.`;
+          if (!window.open(u.toString(), "_blank")) blocked++;
+          i++;
+          msg.textContent = `Öffne ${i} von ${rows.length} …`;
+          if (i < rows.length) { setTimeout(next, OPEN_GAP); return; }
+          btn.disabled = false;
+          msg.innerHTML = blocked
+            ? `<b style="color:#b00">${blocked} von ${rows.length} Tabs wurden vom Browser blockiert.</b> Pop-ups für diese Seite erlauben (Symbol rechts in der Adresszeile) und nochmal drücken.`
+            : `${rows.length} Massen-Unterstützungen geöffnet${n > 0 ? ` – ${n} Pakete` : " – so viele Pakete wie möglich"}.`;
+        };
+        next();
       };
     }
   }

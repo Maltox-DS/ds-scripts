@@ -1087,7 +1087,11 @@ window.Reaper.Main = (function (Library, Translation) {
             border-radius:9px;padding:6px 9px;min-height:36px;margin:0;}
           .fgx input.rp-n{width:64px;text-align:right;}
           .fgx input.rp-n::placeholder{color:rgba(184,170,150,.45);}
-          .fgx select{width:100%;}
+          .fgx select{width:100%!important;height:44px!important;min-height:44px!important;line-height:normal!important;padding:0 34px 0 12px!important;
+            appearance:none!important;-webkit-appearance:none!important;box-shadow:none;
+            background:rgba(0,0,0,.35) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23D9A441' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 12px center!important;}
+          .fgx select option{background:#1B1A20;color:#F7F1E7;}
+          .fgx input.rp-n{height:auto!important;line-height:normal!important;box-shadow:none;-webkit-appearance:none;appearance:none;}
           .fgx input.rp-n:focus,.fgx select:focus{outline:none;border-color:var(--gold);box-shadow:0 0 0 3px rgba(217,164,65,.15);}
           .fgx .rp-prio{font:700 12px Cinzel,serif;color:var(--gold-hi);border-radius:9px;min-width:26px;height:26px;padding:0 7px;display:inline-grid;place-items:center;
             border:1px solid var(--line-2);background:radial-gradient(circle at 35% 30%,rgba(217,164,65,.25),rgba(73,50,31,.3) 70%);}
@@ -1157,8 +1161,9 @@ window.Reaper.Main = (function (Library, Translation) {
               </div>
             </section>
             <section data-sec="zones">
-              <h2>Bereiche <small>Abstand = Minuten zwischen zwei Angriffen aufs selbe Dorf</small><em class="rp-sum"></em></h2>
+              <h2>Bereiche<em class="rp-sum"></em></h2>
               <div class="rp-sec">
+              <div class="rp-muted" style="margin:-4px 2px 10px;">Abstand = Minuten zwischen zwei Angriffen aufs selbe Dorf</div>
               <div class="rp-zones">${options.zones.map(zoneRow).join('')}</div>
               <button type="button" class="btn sm ghost rp-add">+ Bereich</button>
               </div>

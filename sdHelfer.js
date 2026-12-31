@@ -178,6 +178,7 @@
   // ------------------------------------------------------------------ Massen-Unterstützung
   // Spalten → Einheit: aus den Einheiten-Bildern/-Links der Kopfzeile
   function unitOfHeader(th) {
+    if (th.querySelector("table")) return null;          // Rahmen-Zelle mit ganzer Tabelle darin – keine Spaltenüberschrift
     const a = th.querySelector("[data-unit]");
     if (a) return a.getAttribute("data-unit");
     const img = th.querySelector("img");
@@ -191,14 +192,15 @@
     // Erst mit gesetztem Haken werden die Zahlen zu Eingabefeldern.
     const vill = [];
     for (const tb of document.querySelectorAll("table")) {
-      const trs = [...tb.querySelectorAll("tr")];
-      const head = trs.find((tr) => [...tr.children].some((c) => unitOfHeader(c)));
+      const trs = [...tb.rows];                              // nur eigene Zeilen, keine aus verschachtelten Tabellen
+      const head = trs.find((tr) => [...tr.cells].filter((c) => unitOfHeader(c)).length >= 3);
       if (!head) continue;
-      const order = [...head.children].map(unitOfHeader).filter(Boolean);   // Einheiten in Spaltenreihenfolge
+      const order = [...head.cells].map(unitOfHeader).filter(Boolean);   // Einheiten in Spaltenreihenfolge
       for (const tr of trs) {
         if (tr === head) continue;
-        const cb = tr.querySelector('input[type="checkbox"]');
-        const tds = [...tr.children];
+        const tds = [...tr.cells];
+        const last = tds[tds.length - 1];
+        const cb = last && last.querySelector('input[type="checkbox"]');   // Haken des Dorfs steht in der letzten Spalte
         if (!cb) continue;
         const link = tr.querySelector('a[href*="info_village"], a[href*="village="]');
         let vid = (cb.value && /^\d+$/.test(cb.value) && cb.value) || (cb.name.match(/\d+/) || [""])[0] ||

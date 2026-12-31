@@ -723,7 +723,7 @@ window.Reaper.Main = (function (Library, Translation) {
               let optionLossesRedB = $('.optionLossesRedB').prop('checked') || false;
               let optionLosses = $('.optionLosses').prop('checked') || false;
               let optionMaxloot = $('.optionMaxloot').prop('checked');
-              let optionBigLoot = $('.optionBigLoot').prop('checked') || false;
+              let optionBigLoot = false; // [Maltox] entfernt: Späherdaten nutzt Vorlage C genauer
               let optionUseC = $('.optionUseC').prop('checked') || false;
               let optionNewbarbs = $('.optionNewbarbs').prop('checked') || false;
 
@@ -1147,9 +1147,8 @@ window.Reaper.Main = (function (Library, Translation) {
               <h2>Vorlagen<em class="rp-sum"></em></h2>
               <div class="rp-sec">
               <div class="rp-card wd-chips">
-                ${opt('optionUseC', options.optionUseC, 'Vorlage C nutzen', 'Wo ein Späherbericht da ist: genau die Truppen für die gespähte Beute')}
+                ${opt('optionUseC', options.optionUseC, 'Vorlage C nutzen', 'Wo ein Späherbericht da ist: genau die Truppen, die die gespähte Beute tragen')}
                 ${opt('optionMaxloot', options.optionMaxloot, 'Vorlage B bei voller Beute', 'Letzter Angriff hat alles mitgenommen')}
-                ${opt('optionBigLoot', options.optionBigLoot, 'Vorlage B bei viel Beute', 'Laut Späherbericht mehr als das 1,5-Fache der Tragkraft von A')}
                 ${game_data.market == 'nl' ? opt('optionNewbarbs', options.optionNewbarbs, t.options.newbarbs) : ''}
               </div>
               </div>

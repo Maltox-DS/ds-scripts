@@ -12,7 +12,7 @@
  */
 (function () {
     'use strict';
-    var VERSION = '1.0.0';
+    var VERSION = '1.1.0';
     if (window.__merchant) { window.__merchant.open(); return; }
     if (typeof game_data === 'undefined' || typeof $ === 'undefined') { alert('Merchant bitte im Spiel starten.'); return; }
 
@@ -235,6 +235,7 @@
         '#sw .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}' +
         '#sw .card,#sw .list{border-radius:14px;background:linear-gradient(160deg,#232129,#1B1A20 60%,#15151B);box-shadow:0 0 0 1px var(--line)}' +
         '#sw .card{padding:11px 13px}#sw .card small{display:block;color:var(--muted);font-size:12px}#sw .card b{display:block;font-size:22px;line-height:1.3;font-weight:700;color:var(--goldhi)}' +
+        '#sw .k{display:flex;justify-content:space-between;gap:4px;font-size:12.5px;line-height:1.6;color:var(--muted);white-space:nowrap}#sw .k span{overflow:hidden;text-overflow:ellipsis}#sw .k em{color:var(--ink);font-weight:600}#sw .k.goal{margin-top:5px;padding-top:5px;border-top:1px solid var(--line)}#sw .k.goal em{color:var(--goldhi)}' +
         '#sw .info{display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap;margin:14px 0 10px;color:var(--muted);font-size:13px}#sw .info b{color:var(--ink);font-weight:600}' +
         '#sw .tabs{margin-left:auto;display:inline-flex;border:1px solid var(--line2);border-radius:10px;overflow:hidden}#sw .tabs button{border:0;margin:0;padding:7px 13px;background:rgba(0,0,0,.25);color:var(--ink);font:13px Inter,sans-serif;cursor:pointer}#sw .tabs button.on{background:linear-gradient(180deg,var(--goldhi),var(--gold));color:#1A1206;font-weight:600}' +
         '#sw .list{overflow:hidden}' +
@@ -250,7 +251,7 @@
         '#sw button:focus-visible{outline:2px solid var(--goldhi);outline-offset:2px}' +
         '#sw .msg{padding:26px 4px;color:var(--muted)}#sw .msg b{display:block;color:var(--ink);font-size:16px;margin-bottom:4px}#sw .warn{color:var(--badt);font-size:12.5px;margin:0 0 10px}' +
         '#sw-toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);max-width:90vw;background:#232129;border:1px solid rgba(217,164,65,.30);color:#F7F1E7;padding:10px 16px;border-radius:12px;font:13px Inter,sans-serif;z-index:100000}' +
-        '@media(max-width:640px){#sw{padding:0}#sw .w{border-radius:0;min-height:100%}#sw .top,#sw .body{padding-left:12px;padding-right:12px}#sw .cards{gap:6px}#sw .card{padding:9px 8px}#sw .card b{font-size:16px}#sw .card small{font-size:11px}' +
+        '@media(max-width:640px){#sw{padding:0}#sw .w{border-radius:0;min-height:100%}#sw .top,#sw .body{padding-left:12px;padding-right:12px}#sw .cards{gap:6px}#sw .card{padding:9px 8px}#sw .card b{font-size:16px}#sw .card small{font-size:11px}#sw .k{font-size:11px;gap:2px;letter-spacing:-.01em}' +
         '#sw .r{grid-template-columns:minmax(0,1fr) 14px minmax(0,1fr);padding:10px 12px}#sw .r .q{grid-column:1/-1}#sw .r .d,#sw .n i{display:none}#sw .r.v{grid-template-columns:minmax(0,1fr)}#sw .foot{padding-bottom:calc(8px + env(safe-area-inset-bottom))}#sw .foot span{display:none}#sw .go{width:100%}}';
 
     function toast(t) { $('#sw-toast').remove(); var el = $('<div id="sw-toast">').text(t).appendTo('body'); clearTimeout(toast.t); toast.t = setTimeout(function () { el.remove(); }, 4500); }
@@ -285,7 +286,12 @@
         var L = P.list, act = L.filter(function (t) { return t.st !== 'skip'; }), ok = L.filter(function (t) { return t.st === 'ok'; }).length, nx = nextIdx();
         var fail = L.filter(function (t) { return t.st === 'fail'; }).length;
         var h = '<div class="cards">' + RES.map(function (r) {
-            return '<div class="card"><small>' + icon(r) + 'Ziel ' + RES_DE[r] + '</small><b>' + fmt(P.T[r]) + '</b></div>';
+            var have = 0, inc = 0; V.forEach(function (v) { have += v.res[r]; inc += v.inc[r]; });
+            function row(l, n, c, t) { return '<div class="k ' + (c || '') + '" title="' + t + '"><span>' + l + '</span><em>' + n + '</em></div>'; }
+            return '<div class="card"><small>' + icon(r) + RES_DE[r] + ' gesamt</small><b>' + fmt(have) + '</b>' +
+                row('unterwegs', inc ? '+' + fmt(inc) : '0', '', 'Eingehende Transporte, im Gesamtwert nicht enthalten') +
+                row('Ø jetzt', fmt(have / V.length), '', 'Durchschnitt je Dorf, ohne Transporte unterwegs') +
+                row('Ø Ziel', fmt(P.T[r]), 'goal', 'Auf diesen Stand wird jedes Dorf gebracht; kleine Speicher höchstens bis 90 %') + '</div>';
         }).join('') + '</div>';
         /* Bedarf, der offen bleibt, weil Händler fehlen */
         var open = 0; P.w.forEach(function (o) { if (o.done) open += sum(o.need); });

@@ -1,4 +1,4 @@
-/* SD-Helfer by Maltox – eigentlicher Code. Wird vom Tampermonkey-Lader sdHelfer.user.js immer im neuesten Stand geladen. */
+/* Warden by Maltox – eigentlicher Code. Wird vom Tampermonkey-Lader sdHelfer.user.js immer im neuesten Stand geladen. */
 
 /*
  * Ablauf
@@ -128,7 +128,7 @@
       const gid = ls.get(KG, null);
       const old = table.parentElement.querySelector(":scope > .sdh-box");
       if (old) old.remove();
-      const b = box(`<b>SD-Helfer</b> · ${rows.length} Zeilen mit zusammen <b>${total}</b> offenen Paketen<br>
+      const b = box(`<b>🛡️ Warden</b> · ${rows.length} Zeilen mit zusammen <b>${total}</b> offenen Paketen<br>
         ${types.length ? "Paket: " + types.map(fmtPkg).map(esc).join(" <i>oder</i> ") : "<span style='color:#b00'>Paketgröße nicht gefunden („1 Paket = …“)</span>"}<br>
         <label>Pakete schicken: <input type="number" min="1" class="sdh-n" placeholder="so viele wie möglich" style="width:150px"></label>
         <button type="button" class="btn sdh-go">${SEQ ? `Los – Ziele nacheinander (${rows.length})` : `Massen-UT öffnen (${rows.length})`}</button>
@@ -452,10 +452,10 @@
     const plan = ls.get(KEY, null);
     const anchor = document.querySelector("#content_value") || document.body;
     if (!plan || !plan.seq || Date.now() - plan.ts > PLAN_TTL) {
-      anchor.insertBefore(box("<b>SD-Helfer</b> · Im Forum im SD-Thread antippen, dann geht es los."), anchor.firstChild);
+      anchor.insertBefore(box("<b>🛡️ Warden</b> · Im Forum im SD-Thread antippen, dann geht es los."), anchor.firstChild);
       return;
     }
-    const b = box(`<b>SD-Helfer</b>${plan.test ? ' <b style="color:#b00">TEST</b>' : ""} · Ziel ${plan.pos + 1} von ${plan.targets.length} erledigt.`);
+    const b = box(`<b>🛡️ Warden</b>${plan.test ? ' <b style="color:#b00">TEST</b>' : ""} · Ziel ${plan.pos + 1} von ${plan.targets.length} erledigt.`);
     anchor.insertBefore(b, anchor.firstChild);
     seqButtons(b, plan, plan.pos);
   }
@@ -487,7 +487,7 @@
     const plan = ls.get(KEY, null);
     const anchor = document.querySelector("#content_value") || document.body;
     anchor.querySelectorAll(":scope > .sdh-box").forEach((x) => x.remove());
-    const banner = box("<b>SD-Helfer</b> ");
+    const banner = box("<b>🛡️ Warden</b> ");
     anchor.insertBefore(banner, anchor.firstChild);
     if (!plan || plan.id !== pid || Date.now() - plan.ts > PLAN_TTL || !plan.targets[ti]) {
       banner.insertAdjacentHTML("beforeend", "Dieser Tab gehört zu einem alten Plan – im Forum neu öffnen.");
@@ -562,7 +562,7 @@
   const q = new URL(location.href).searchParams;
   const isForum = /forum\.php/.test(location.pathname) || q.get("screen") === "forum";
   const isCall = q.get("screen") === "place" && q.get("mode") === "call";
-  if (isForum) { if (!forumPage() && SEQ) { const m = "SD-Helfer: Keine SD-Tabelle gefunden – bitte im SD-Thread antippen."; if (window.UI && UI.ErrorMessage) UI.ErrorMessage(m); else alert(m); } }
+  if (isForum) { if (!forumPage() && SEQ) { const m = "Warden: Keine SD-Tabelle gefunden – bitte im SD-Thread antippen."; if (window.UI && UI.ErrorMessage) UI.ErrorMessage(m); else alert(m); } }
   else if (isCall && q.get("sdh")) callPage();
   else if (SEQ) seqPanel();
 })();

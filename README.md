@@ -26,7 +26,9 @@ javascript:$.getScript('https://maltox-ds.github.io/ds-scripts/raider.js');void 
 **Voraussetzung:** Sentinel muss auf dem Gerät einmal gelaufen sein (Tampermonkey am PC oder Sentinel-Schnellleiste am Handy),
 damit Raider weiß, wo die Einstellungen liegen. Alte Profile aus Mass Scavenge Extended lassen sich im Raider mit einem Klick übernehmen.
 
-## SD-Helfer by Maltox
+## Warden by Maltox
+
+*(früher „SD-Helfer“ – die Dateien heißen weiter `sdHelfer.js` / `sdHelfer.user.js`, damit bestehende Installationen und Schnellleisten-Links weiterlaufen.)*
 
 Stammesdeff aus dem Stammesforum verschicken (SD-Thread mit Tabelle „ID · Dorf · Spieler · offen“, z. B. von MoleBot).
 

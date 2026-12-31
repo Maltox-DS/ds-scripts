@@ -26,6 +26,23 @@ javascript:$.getScript('https://maltox-ds.github.io/ds-scripts/raider.js');void 
 **Voraussetzung:** Sentinel muss auf dem Gerät einmal gelaufen sein (Tampermonkey am PC oder Sentinel-Schnellleiste am Handy),
 damit Raider weiß, wo die Einstellungen liegen. Alte Profile aus Mass Scavenge Extended lassen sich im Raider mit einem Klick übernehmen.
 
+## SD-Helfer by Maltox
+
+Stammesdeff aus dem Stammesforum verschicken (SD-Thread mit Tabelle „ID · Dorf · Spieler · offen“, z. B. von MoleBot).
+
+- **Im Forum** erscheint über der Tabelle ein Kasten: Anzahl Pakete eingeben (leer = so viele wie möglich) → **Massen-UT öffnen**.
+  Alle Links der Spalte „offen“ gehen auf einmal in neuen Tabs auf.
+- **Anteilig verteilt:** Wer doppelt so viel offen hat, bekommt doppelt so viele Pakete – nie mehr als offen.
+- **Auf jeder Massen-Unterstützung** sind die Truppen schon eingetragen, du drückst nur noch auf Abschicken.
+  Die Paketgröße liest das Skript aus dem Beitrag („1 Paket = 100 Speerträger · 100 Schwertkämpfer · 5 Späher“, auch Speer/SKav/Späher).
+- **Nur Gruppe „SD“** (Name im Kasten änderbar). Ist eine andere Gruppe offen, erscheint ein Knopf zum Wechseln.
+- **Ein Paket kommt immer aus einem Dorf.** Späher sind optional – fehlen sie, geht das Paket ohne raus.
+- Alle Tabs teilen sich einen Plan: Kein Dorf wird für zwei Ziele doppelt verplant.
+- Gebucht wird wie bisher über MoleBot. Das Skript stellt keine eigenen Anfragen ans Spiel und schickt nichts ab.
+
+**Einbinden (Tampermonkey):** <https://raw.githubusercontent.com/Maltox-DS/ds-scripts/main/sdHelfer.user.js> öffnen → Installieren.
+Beim ersten Mal im Browser **Pop-ups für die-staemme.de erlauben**, sonst geht nur der erste Tab auf.
+
 ## Mass Scavenge Extended by Maltox
 
 Massen-Raubzug für Die Stämme mit **eigener Berechnung**. Entstanden als Erweiterung für das Massenraubzug-Skript

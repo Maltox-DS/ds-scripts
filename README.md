@@ -1,10 +1,10 @@
 # ds-scripts
 
-## Steward by Maltox
+## Merchant by Maltox
 
 Gleicht Rohstoffe zwischen den eigenen Dörfern aus. Komplett selbst gebaut, **ohne Einstellungen**: antippen, Plan ansehen, abschicken.
 
-- **Zielstand je Rohstoff:** Steward sucht den Wert, bei dem Überschuss und Bedarf genau aufgehen. Kein Dorf wird über 90 % seines
+- **Zielstand je Rohstoff:** Merchant sucht den Wert, bei dem Überschuss und Bedarf genau aufgehen. Kein Dorf wird über 90 % seines
   Speichers geplant; was in kleine Speicher nicht passt, verteilt sich auf die anderen Dörfer.
 - **Unterwegs zählt mit:** Eingehende Transporte werden beim Empfänger eingerechnet, aber nie schon weiterverplant.
 - **Wenige Klicks:** Das Dorf mit dem größten Mangel ist zuerst dran, bevorzugt mit großen Ladungen aus der Nähe und vollen Händlern.
@@ -16,7 +16,7 @@ Gleicht Rohstoffe zwischen den eigenen Dörfern aus. Komplett selbst gebaut, **o
 **Schnellleiste (PC und Handy):**
 
 ```
-javascript:$.getScript('https://maltox-ds.github.io/ds-scripts/steward.js');void 0;
+javascript:$.getScript('https://maltox-ds.github.io/ds-scripts/merchant.js');void 0;
 ```
 
 **Voraussetzung:** Premium-Account (Produktions- und Transportübersicht).

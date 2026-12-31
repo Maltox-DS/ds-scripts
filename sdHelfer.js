@@ -192,20 +192,23 @@
       const trs = [...tb.querySelectorAll("tr")];
       const head = trs.find((tr) => [...tr.children].some((c) => unitOfHeader(c)));
       if (!head) continue;
-      const cols = {};
-      [...head.children].forEach((c, k) => { const u = unitOfHeader(c); if (u) cols[k] = u; });
+      const order = [...head.children].map(unitOfHeader).filter(Boolean);   // Einheiten in Spaltenreihenfolge
       for (const tr of trs) {
         if (tr === head) continue;
         const cb = tr.querySelector('input[type="checkbox"]');
         const tds = [...tr.children];
-        if (!cb || tds.length < head.children.length) continue;
+        if (!cb) continue;
         const link = tr.querySelector('a[href*="info_village"], a[href*="village="]');
         let vid = (cb.value && /^\d+$/.test(cb.value) && cb.value) || (cb.name.match(/\d+/) || [""])[0] ||
           (tr.getAttribute("data-id") || "") || (link && (link.href.match(/[?&](?:id|village)=(\d+)/) || [])[1]) || "";
         if (!vid) vid = "r" + vill.length;
         const v = { vid: String(vid), units: {}, cells: {}, cb, row: tr, name: (link ? link.textContent : tds[0].textContent).trim().split("\n")[0].slice(0, 30) };
-        for (const [k, u] of Object.entries(cols)) {
-          const td = tds[k];
+        // Einheiten-Spalten stehen direkt vor der Haken-Spalte (von rechts zählen – Kopf und Zeilen können vorn
+        // unterschiedlich viele Zellen haben, z. B. Dorf + Entfernung)
+        const ci = tds.findIndex((td) => td.contains(cb));
+        if (ci < order.length) continue;
+        for (let k = 0; k < order.length; k++) {
+          const u = order[k], td = tds[ci - order.length + k];
           if (!td) continue;
           const inp = td.querySelector("input");
           const a = inp ? (parseInt(inp.getAttribute("data-all-count") || inp.getAttribute("data-count") || inp.getAttribute("max") || "", 10)) : NaN;

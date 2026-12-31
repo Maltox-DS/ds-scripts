@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SD-Helfer by Maltox
 // @namespace    https://github.com/Maltox-DS/ds-scripts
-// @version      1.0.3
+// @version      1.0.4
 // @description  Stammesdeff aus dem Forum: Pakete anteilig auf die offenen Zeilen verteilen, Massen-Unterstützungen öffnen und Truppen vorauswählen. Abschicken macht der Spieler.
 // @author       Maltox
 // @match        https://*.die-staemme.de/game.php*
@@ -140,7 +140,9 @@
       b.querySelector(".sdh-go").onclick = () => {
         if (!types.length) { b.querySelector(".sdh-msg").textContent = "Ohne Paketgröße kann ich nichts verteilen."; return; }
         const n = parseInt(b.querySelector(".sdh-n").value, 10);
-        const plan = { id: Date.now().toString(36), ts: Date.now(), want: n > 0 ? n : null, types,
+        let prev = null, vil = null;
+        try { const gd = window.top.game_data || window.game_data; prev = gd && gd.group_id != null ? String(gd.group_id) : null; vil = gd && gd.village ? String(gd.village.id) : null; } catch (e) {}
+        const plan = { id: Date.now().toString(36), ts: Date.now(), want: n > 0 ? n : null, types, prevGroup: prev, village: vil,
                        targets: rows.map((r) => ({ id: r.id, open: r.open, dorf: r.dorf })), alloc: null };
         ls.set(KEY, plan);
         let g = ls.get(KG, null);
@@ -336,7 +338,7 @@
         u.searchParams.set("sdg", "1");
         banner.insertAdjacentHTML("beforeend", `<div style="margin-top:6px">Wechsle zur Gruppe „${esc(groupName())}“ …</div>`);
         location.replace(u.toString());
-        return false;
+        return "redirect";
       }
       banner.insertAdjacentHTML("beforeend", `<div style="margin-top:6px"><b style="color:#b00">Gruppe „${esc(groupName())}“ ließ sich nicht öffnen.</b>
         <a class="btn" href="${esc(u.toString())}">Nochmal versuchen</a></div>`);
@@ -347,6 +349,25 @@
       return false;
     }
     return true;
+  }
+
+  function markLoaded(plan, ti, banner) {
+    // Alle Tabs geladen? Dann die Gruppe wieder auf die vorherige stellen (ein einziger Seitenaufruf im Hintergrund)
+    try { localStorage.setItem(`sdh_l_${plan.id}_${ti}`, "1"); } catch (e) { return; }
+    const all = plan.targets.every((t, i) => localStorage.getItem(`sdh_l_${plan.id}_${i}`));
+    const gid = ls.get(KG, null);
+    if (!all || plan.prevGroup == null || !gid || String(plan.prevGroup) === String(gid)) return;
+    if (localStorage.getItem(`sdh_reset_${plan.id}`)) return;
+    localStorage.setItem(`sdh_reset_${plan.id}`, "1");
+    const v = plan.village || new URL(location.href).searchParams.get("village") || "";
+    setTimeout(() => {
+      fetch(`${location.origin}/game.php?${v ? "village=" + v + "&" : ""}screen=overview&group=${encodeURIComponent(plan.prevGroup)}`,
+            { credentials: "same-origin" })
+        .then(() => banner.insertAdjacentHTML("beforeend", `<div style="font-size:11px;color:#6b5420">Alle Tabs geladen – Gruppe wieder auf die vorherige gestellt.</div>`))
+        .catch(() => {});
+      // alte Merker aufräumen
+      try { Object.keys(localStorage).filter((k) => /^sdh_(l|reset)_/.test(k) && !k.includes(plan.id)).forEach((k) => localStorage.removeItem(k)); } catch (e) {}
+    }, OPEN_GAP);
   }
 
   function callPage() {
@@ -363,7 +384,9 @@
     }
     const tgt = plan.targets[ti];
     banner.insertAdjacentHTML("beforeend", `· Ziel <b>ID ${esc(tgt.id)}</b> ${esc(tgt.dorf)} (${tgt.open} offen)`);
-    if (!groupCheck(banner)) return;
+    const gc = groupCheck(banner);
+    if (gc !== "redirect") markLoaded(plan, ti, banner);
+    if (gc !== true) return;
     const vill = readVillages();
     if (!vill.length) {
       banner.insertAdjacentHTML("beforeend", "<div style='color:#b00'>Keine Truppenfelder gefunden – ist das die Massen-Unterstützung? Bitte Screenshot an Maltox.</div>");

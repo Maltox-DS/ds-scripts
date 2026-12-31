@@ -12,7 +12,7 @@
  */
 (function () {
     'use strict';
-    var VERSION = '1.0.2';
+    var VERSION = '1.1.0';
     if (window.__raider && window.__raider.open) { window.__raider.open(); return; }
     if (typeof game_data === 'undefined' || typeof $ === 'undefined') { alert('Raider bitte im Spiel starten.'); return; }
 
@@ -104,7 +104,8 @@
             var who = takeCfg(d);
             if (d && !d.same) {
                 if (who) toast('Geändert von ' + who);
-                if (loadedAt && !sending && needGroups().some(function (g) { return !member[g]; })) loadAll(); else recalc();
+                if (phase !== 'preview') render();
+                else if (loadedAt && !sending && needGroups().some(function (g) { return !member[g]; })) loadAll(); else recalc();
             }
         }).catch(function () { setOnline(false); });
     }
@@ -505,7 +506,7 @@
         '#rd .rd-hint{color:var(--muted);font-size:12.5px}#rd .rd-hint b{color:var(--ink);font-weight:600}' +
         '#rd .rd-chips{display:flex;gap:6px;flex-wrap:wrap}#rd .c{padding:6px 12px;border-radius:999px;background:rgba(0,0,0,.25);color:var(--muted);opacity:.55;cursor:pointer;font-size:13px;user-select:none;border:1px solid var(--rule);text-decoration:line-through;text-decoration-color:rgba(184,170,150,.5)}' +
         '#rd .c.on{opacity:1;color:var(--ink);background:rgba(217,164,65,.10);border-color:var(--line2);text-decoration:none}#rd .c:hover{border-color:var(--gold)}#rd .c small{color:var(--goldhi);margin-left:5px;font-size:11px;font-weight:600}#rd .c.sel{border-color:var(--gold);box-shadow:0 0 12px -3px rgba(217,164,65,.6)}' +
-        '#rd .rd-ed{margin-top:10px;background:rgba(0,0,0,.28);border:1px solid var(--line2);border-radius:12px;padding:10px 12px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;font-size:13px}#rd .rd-ed b{color:var(--goldhi)}' +
+        '#rd .rd-prof{padding:12px 14px 14px;margin-bottom:10px;border-radius:14px;background:linear-gradient(160deg,var(--paper2),var(--paper) 60%,var(--bg2));box-shadow:0 0 0 1px var(--line)}#rd .rd-prof .rd-lbl{margin-top:12px}#rd .rd-ph{display:flex;align-items:baseline;gap:10px}#rd .rd-ph b{font:600 17px Cinzel,"Times New Roman",serif;letter-spacing:.03em;color:var(--ink)}#rd .rd-ed{margin-top:10px;background:rgba(0,0,0,.28);border:1px solid var(--line2);border-radius:12px;padding:10px 12px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;font-size:13px}#rd .rd-ed b{color:var(--goldhi)}' +
         '#rd .btn{font:600 15px Inter,sans-serif;padding:11px 22px;border-radius:11px;border:1px solid var(--gold);color:#1A1206;background:linear-gradient(180deg,var(--goldhi),var(--gold) 60%,var(--bronze));box-shadow:inset 0 1px 0 rgba(255,255,255,.25);cursor:pointer;transition:filter .15s,box-shadow .15s,transform .12s}' +
         '#rd .btn:hover{filter:brightness(1.08);box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 0 18px -4px rgba(217,164,65,.7)}#rd .btn:active{transform:translateY(1px)}#rd .btn:disabled{opacity:.5;cursor:default;filter:none}' +
         '#rd .btn.g{background:rgba(0,0,0,.25);color:var(--ink);border-color:var(--line2);box-shadow:none;font-size:13px;padding:7px 13px}#rd .btn.g:hover{border-color:var(--gold);color:var(--goldhi)}' +
@@ -524,7 +525,7 @@
         '#rd-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:linear-gradient(160deg,#232129,#1B1A20);border:1px solid rgba(217,164,65,.30);color:#F7F1E7;padding:10px 16px;border-radius:12px;font:13px Inter,sans-serif;z-index:100000;opacity:0;transition:opacity .2s;pointer-events:none;box-shadow:0 18px 40px -18px rgba(0,0,0,.8)}#rd-toast.on{opacity:1}' +
         '@media(max-width:600px){#rd{padding:0}#rd .rd-w{border-radius:0;min-height:100%}#rd .r{grid-template-columns:minmax(0,1fr) repeat(4,46px);padding:8px 10px}#rd .r .l{display:none}#rd .ov .r{grid-template-columns:12px minmax(0,1fr) repeat(4,42px)}}';
 
-    var view = 'main', selP = null, edUnit = null;
+    var view = 'main', phase = 'setup', edUnit = null;   /* edUnit = { p: Profil, u: Einheit } */
     function toast(t) { var el = $('#rd-toast'); if (!el.length) el = $('<div id="rd-toast">').appendTo('body'); el.text(t).addClass('on'); clearTimeout(toast.t); toast.t = setTimeout(function () { el.removeClass('on'); }, 2800); }
     function busy(html) { $('#rd-body').html('<div class="rd-msg">' + html + '</div>'); }
 
@@ -553,46 +554,52 @@
             if (!c || !c.cfg) throw new Error('Sentinel nicht erreichbar und noch keine Einstellungen gespeichert.');
             cfg = c.cfg; ver = c.v; toast('Sentinel nicht erreichbar – rechne mit dem Stand vom ' + new Date(c.ts).toLocaleString('de-DE'));
         }).then(function () {
-            selP = selP && cfg.profiles[selP] ? selP : cfg.porder[0];
             pollTimer = setInterval(poll, POLL);
-            return loadAll();
+            phase = 'setup'; render();
         }).catch(function (e) { busy('<b class="rd-err">' + esc(e.message || e) + '</b>'); });
     }
 
     function render() {
         if (!$('#rd').length || !cfg) return;
         $('#rd .rd-ico b[data-v]').removeClass('on').filter('[data-v="' + view + '"]').addClass('on');
-        if (!loadedAt) return;
         var a = document.activeElement;
         if (a && $(a).closest('#rd').length && /INPUT/.test(a.tagName)) { render.pending = true; return; }
         render.pending = false;
-        $('#rd-body').html(view === 'ov' ? ovHtml() : mainHtml());
+        $('#rd-body').html(view === 'ov' ? ovHtml() : phase === 'preview' && plan ? previewHtml() : setupHtml());
     }
-    function mainHtml() {
-        if (!cfg.profiles[selP]) selP = cfg.porder[0];
-        var p = cfg.profiles[selP], r = p.ret || {}, mode = r.mode || 'multi', t = plan ? plan.t0[selP] : targetMs(p);
-        var cnt = {};
-        (plan ? plan.list : []).forEach(function (x) { cnt[x.pid] = (cnt[x.pid] || 0) + 1; });
-        var h = '<div class="rd-pp">' + cfg.porder.map(function (id) {
-            return '<span data-p="' + id + '" class="' + (id === selP ? 'on' : '') + '">' + esc(cfg.profiles[id].name) + '<small>' + (cnt[id] || 0) + '</small></span>';
-        }).join('') + '</div>';
-        var input = mode === 'duration' ? '<input class="t" data-k="hours" value="' + String(r.hours || 4).replace('.', ',') + '"> <span class="rd-hint">Stunden · zurück ' + when(t) + '</span>'
-            : mode === 'daily' ? '<input class="t" data-k="daily" value="' + esc(r.daily || '07:30') + '"> <span class="rd-hint">zurück ' + when(t) + ' · in ' + dur((t - nowMs()) / 1000) + '</span>'
+    function retInput(pid) {
+        var p = cfg.profiles[pid], r = p.ret || {}, mode = r.mode || 'multi', t = targetMs(p);
+        var input = mode === 'duration' ? '<input class="t" data-p="' + pid + '" data-k="hours" value="' + String(r.hours || 4).replace('.', ',') + '"> <span class="rd-hint">Stunden · zurück <b>' + when(t) + '</b></span>'
+            : mode === 'daily' ? '<input class="t" data-p="' + pid + '" data-k="daily" value="' + esc(r.daily || '07:30') + '"> <span class="rd-hint">zurück <b>' + when(t) + '</b> · in ' + dur((t - nowMs()) / 1000) + '</span>'
             : '<span class="rd-hint">nächste Zeit aus dem Wochenplan: <b>' + when(t) + '</b> · in ' + dur((t - nowMs()) / 1000) + '</span>';
-        h += '<div class="rd-lbl">Rückkehr · ' + esc(p.name) + '</div><div class="rd-row"><div class="rd-seg">' + [['duration', 'Laufzeit'], ['daily', 'Täglich um'], ['multi', 'Mehrere Zeiten']].map(function (m) {
-            return '<span data-m="' + m[0] + '" class="' + (m[0] === mode ? 'on' : '') + '">' + m[1] + '</span>';
+        return '<div class="rd-row"><div class="rd-seg">' + [['duration', 'Laufzeit'], ['daily', 'Täglich um'], ['multi', 'Mehrere Zeiten']].map(function (m) {
+            return '<span data-p="' + pid + '" data-m="' + m[0] + '" class="' + (m[0] === mode ? 'on' : '') + '">' + m[1] + '</span>';
         }).join('') + '</div>' + input + '</div>';
-        h += '<div class="rd-lbl">Einheiten <i>· antippen = an/aus · ✎ = Reserve/Max</i></div><div class="rd-chips">' + worldUnits.map(function (u) {
-            var x = (p.units || {})[u] || {}, tag = (x.res > 0 ? '−' + fmt(x.res) : '') + (x.max > 0 ? (x.res > 0 ? ' ' : '') + '≤' + fmt(x.max) : '');
-            return '<span class="c' + (x.on ? ' on' : '') + (edUnit === u ? ' sel' : '') + '" data-u="' + u + '">' + UNIT_DE[u] + (tag ? '<small>' + tag + '</small>' : '') + '</span>';
-        }).join('') + '<span class="c on" data-edit="1" title="Reserve/Max">✎</span></div>';
-        if (edUnit) {
-            var ex = (p.units || {})[edUnit] || {};
-            h += '<div class="rd-ed"><b>' + UNIT_DE[edUnit] + '</b> Reserve <input class="n" data-r="res" value="' + (ex.res || 0) + '"> Max <input class="n" data-r="max" placeholder="∞" value="' + (ex.max || '') + '">' +
-                '<span class="rd-hint">' + worldUnits.map(function (u) { return '<a href="#" data-eu="' + u + '" style="color:' + (u === edUnit ? '#FFD47A' : '#B8AA96') + ';margin-right:6px">' + UNIT_SHORT[u] + '</a>'; }).join('') + '</span></div>';
-        }
+    }
+    function setupHtml() {
+        var h = cfg.porder.map(function (pid) {
+            var p = cfg.profiles[pid], eu = edUnit && edUnit.p === pid ? edUnit.u : null;
+            var g = '<div class="rd-prof"><div class="rd-ph"><b>' + esc(p.name) + '</b><span class="rd-hint">Gruppe ' + esc(p.group_name || (p.group === '0' ? 'Alle' : p.group)) + '</span></div>';
+            g += '<div class="rd-lbl">Rückkehr</div>' + retInput(pid);
+            g += '<div class="rd-lbl">Einheiten <i>· antippen = an/aus · ✎ = Reserve/Max</i></div><div class="rd-chips">' + worldUnits.map(function (u) {
+                var x = (p.units || {})[u] || {}, tag = (x.res > 0 ? '−' + fmt(x.res) : '') + (x.max > 0 ? (x.res > 0 ? ' ' : '') + '≤' + fmt(x.max) : '');
+                return '<span class="c' + (x.on ? ' on' : '') + (eu === u ? ' sel' : '') + '" data-p="' + pid + '" data-u="' + u + '">' + UNIT_DE[u] + (tag ? '<small>' + tag + '</small>' : '') + '</span>';
+            }).join('') + '<span class="c on" data-p="' + pid + '" data-edit="1" title="Reserve/Max">✎</span></div>';
+            if (eu) {
+                var ex = (p.units || {})[eu] || {};
+                g += '<div class="rd-ed"><b>' + UNIT_DE[eu] + '</b> Reserve <input class="n" data-p="' + pid + '" data-r="res" value="' + (ex.res || 0) + '"> Max <input class="n" data-p="' + pid + '" data-r="max" placeholder="∞" value="' + (ex.max || '') + '">' +
+                    '<span class="rd-hint">' + worldUnits.map(function (u) { return '<a href="#" data-p="' + pid + '" data-eu="' + u + '" style="color:' + (u === eu ? '#FFD47A' : '#B8AA96') + ';margin-right:6px">' + UNIT_SHORT[u] + '</a>'; }).join('') + '</span></div>';
+            }
+            return g + '</div>';
+        }).join('');
         h += migrateHtml();
-        if (!plan) return h;
+        h += '<div class="rd-send"><button class="btn" id="rd-calc">Berechnen</button><span class="rd-hint">' + (cfg.porder.length > 1 ? 'rechnet alle ' + cfg.porder.length + ' Profile auf einmal · ' : '') + 'Enter = Berechnen</span></div>';
+        return h;
+    }
+    function previewHtml() {
+        var h = '<div class="rd-row" style="justify-content:space-between"><button class="btn g" id="rd-back">← Zeiten ändern</button><span class="rd-hint">' +
+            cfg.porder.map(function (pid) { var c = plan.list.filter(function (x) { return x.pid === pid; }).length; return esc(cfg.profiles[pid].name) + ' <b>' + c + '</b> · zurück ' + hm(plan.t0[pid]); }).join(' &nbsp;|&nbsp; ') + '</span></div>';
+
         var rows = plan.list, sq = 0, loot = 0, rate = 0, ends = [], vill = 0;
         rows.forEach(function (x) {
             var n = Object.keys(x.sq).length;
@@ -628,6 +635,7 @@
         return h;
     }
     function ovHtml() {
+        if (!loadedAt) return '<div class="rd-msg">Noch nichts geladen – erst <b>Berechnen</b> drücken (oder ↻).</div>';
         var now = nowMs(), rows = Object.keys(V).map(function (id) { return V[id]; }).sort(function (a, b) { return vShort(a).localeCompare(vShort(b), 'de', { numeric: true }); });
         var away = 0, freeN = 0, h = '';
         var body = rows.map(function (v) {
@@ -670,20 +678,26 @@
             if (order.indexOf(id) < 0) order.push(id);
         });
         ops.push({ p: 'porder', v: order });
-        sSet(ops).then(function () { lsSet('raider_migrated', true); toast('Alte Profile übernommen'); loadAll(); });
+        sSet(ops).then(function () { lsSet('raider_migrated', true); toast('Alte Profile übernommen'); loadedAt = 0; phase = 'setup'; render(); });
     }
 
     /* ---------- Bedienung ---------- */
-    function profileSet(path, value) {
-        var ops = [{ p: 'profiles.' + selP + '.' + path, v: value }];
-        /* sofort lokal rechnen, Sentinel bestätigt im Hintergrund */
-        var parts = path.split('.'), o = cfg.profiles[selP];
+    function profileSet(pid, path, value) {
+        var key = 'profiles.' + pid + '.' + path;
+        /* sofort lokal übernehmen, Sentinel bekommt es kurz danach (gilt dann für alle) */
+        var parts = path.split('.'), o = cfg.profiles[pid];
         for (var i = 0; i < parts.length - 1; i++) { o[parts[i]] = o[parts[i]] || {}; o = o[parts[i]]; }
         o[parts[parts.length - 1]] = value;
-        recalc();
+        render();
         clearTimeout(profileSet.t);
-        profileSet.q = (profileSet.q || []).filter(function (x) { return x.p !== ops[0].p; }).concat(ops);
+        profileSet.q = (profileSet.q || []).filter(function (x) { return x.p !== key; }).concat([{ p: key, v: value }]);
         profileSet.t = setTimeout(function () { var q = profileSet.q; profileSet.q = []; sSet(q); }, 500);
+    }
+    function calc() {
+        if (sending) return;
+        edUnit = null; phase = 'preview'; view = 'main';
+        if (!loadedAt) return loadAll();
+        recalc();
     }
     function bind() {
         var $r = $('#rd');
@@ -695,21 +709,23 @@
             if (a === 'reload') { params = {}; loadAll(); }
             if (a === 'cfg') window.open(LINK.url.replace(/\/$/, '') + '/raider', '_blank');
         });
-        $r.on('click', '.rd-pp span', function () { selP = $(this).data('p'); edUnit = null; render(); });
-        $r.on('click', '.rd-seg span', function () { profileSet('ret.mode', $(this).data('m')); });
+        $r.on('click', '.rd-seg span', function () { profileSet(String($(this).data('p')), 'ret.mode', $(this).data('m')); });
         $r.on('click', '.rd-chips .c', function () {
-            if ($(this).data('edit')) { edUnit = edUnit ? null : (worldUnits.filter(function (u) { return ((cfg.profiles[selP].units || {})[u] || {}).on; })[0] || worldUnits[0]); render(); return; }
-            var u = $(this).data('u'), x = (cfg.profiles[selP].units || {})[u] || {};
-            if (edUnit) { edUnit = u; render(); return; }
-            profileSet('units.' + u + '.on', !x.on);
+            var pid = String($(this).data('p')), pu = cfg.profiles[pid].units || {};
+            if ($(this).data('edit')) { edUnit = edUnit && edUnit.p === pid ? null : { p: pid, u: worldUnits.filter(function (u) { return (pu[u] || {}).on; })[0] || worldUnits[0] }; render(); return; }
+            var u = $(this).data('u');
+            if (edUnit && edUnit.p === pid) { edUnit.u = u; render(); return; }
+            profileSet(pid, 'units.' + u + '.on', !(pu[u] || {}).on);
         });
-        $r.on('click', '[data-eu]', function (e) { e.preventDefault(); edUnit = $(this).data('eu'); render(); });
+        $r.on('click', '[data-eu]', function (e) { e.preventDefault(); edUnit = { p: String($(this).data('p')), u: $(this).data('eu') }; render(); });
         $r.on('input', 'input.t', function () {
-            var k = $(this).data('k'), val = $(this).val();
-            if (k === 'hours') { var n = parseFloat(String(val).replace(',', '.')); if (n > 0 && n < 200) profileSet('ret.hours', n); }
-            if (k === 'daily') { var m = String(val).match(/^(\d{1,2})[:.]?(\d{2})$/); if (m && +m[1] < 24 && +m[2] < 60) profileSet('ret.daily', ('0' + m[1]).slice(-2) + ':' + m[2]); }
+            var pid = String($(this).data('p')), k = $(this).data('k'), val = $(this).val();
+            if (k === 'hours') { var n = parseFloat(String(val).replace(',', '.')); if (n > 0 && n < 200) profileSet(pid, 'ret.hours', n); }
+            if (k === 'daily') { var m = String(val).match(/^(\d{1,2})[:.]?(\d{2})$/); if (m && +m[1] < 24 && +m[2] < 60) profileSet(pid, 'ret.daily', ('0' + m[1]).slice(-2) + ':' + m[2]); }
         });
-        $r.on('input', 'input.n', function () { var n = parseInt($(this).val(), 10); profileSet('units.' + edUnit + '.' + $(this).data('r'), n > 0 ? n : 0); });
+        $r.on('input', 'input.n', function () { var n = parseInt($(this).val(), 10); profileSet(String($(this).data('p')), 'units.' + edUnit.u + '.' + $(this).data('r'), n > 0 ? n : 0); });
+        $r.on('click', '#rd-calc', calc);
+        $r.on('click', '#rd-back', function () { if (sending) return; phase = 'setup'; render(); });
         $r.on('focusout', 'input', function () { setTimeout(function () { if (render.pending) render(); }, 60); });
         $r.on('keydown', 'input', function (e) { if (e.key === 'Enter') { e.preventDefault(); this.blur(); } });
         $r.on('click', '.rd-list:not(.ov) .r[data-v]', function () {
@@ -726,7 +742,7 @@
         $(document).off('keydown.raider').on('keydown.raider', function (e) {
             if (!$('#rd').length || e.key !== 'Enter' || view !== 'main') return;
             var a = document.activeElement; if (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) return;
-            e.preventDefault(); sendNext();
+            e.preventDefault(); if (phase === 'preview' && plan) sendNext(); else calc();
         });
         $(document).off('keydown.raiderEsc').on('keydown.raiderEsc', function (e) { if (e.key === 'Escape' && $('#rd').length) close(); });
     }

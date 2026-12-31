@@ -1,5 +1,5 @@
 /*
- * Rohstoffe anfordern by Maltox – Buttons im Hauptgebäude und Adelshof (Version 1.19)
+ * Rohstoffe anfordern by Maltox – Buttons im Hauptgebäude und Adelshof (Version 1.20)
  * Wird vom Tampermonkey-Loader rohstoffeAnfordern.user.js geladen:
  *   https://cdn.jsdelivr.net/gh/Maltox-DS/ds-scripts@main/rohstoffeAnfordernButtons.js
  * Oder über die Schnellleiste (auch am Handy) – auf jeder Seite, öffnet dann ein Auswahlfenster:
@@ -173,85 +173,139 @@
     if (document.getElementById('ra_css')) return;
     var st = document.createElement('style');
     st.id = 'ra_css';
+    // Optik wie Sentinel/Raider: dunkles Fenster, Bernstein als Akzent, Inter + Space Grotesk
+    var F = 'Inter,system-ui,-apple-system,"Segoe UI",sans-serif', G = '"Space Grotesk",Inter,sans-serif';
     st.textContent = [
+      // Hauptgebäude: Spalte "Anfordern"
       '#buildings .ra-col{text-align:center;white-space:nowrap;width:1%;padding:0 6px}',
-      '#buildings .ra-req{padding:3px 9px}',
-      '#buildings .ra-na{color:#9c8a62;font-size:11px;cursor:default}',
-      '#buildings .ra-plus{display:inline-block;width:15px;height:15px;line-height:14px;margin-left:3px;border-radius:50%;',
-      ' background:#7d510f;color:#fff!important;font-weight:bold;font-size:13px;text-align:center;text-decoration:none!important;vertical-align:1px}',
-      '#buildings .ra-plus:hover{background:#a06a1a}',
+      '#buildings a.ra-req{display:inline-block;font:600 12px ' + F + ';padding:4px 11px;border-radius:999px;background:#F2B13C;color:#1A1205!important;text-decoration:none!important;border:0;box-shadow:0 1px 0 rgba(0,0,0,.25)}',
+      '#buildings a.ra-req:hover{background:#f5c062}',
+      '#buildings .ra-na{color:#8a7a58;font:11px ' + F + ';cursor:default}',
+      '#buildings .ra-plus{display:inline-block;width:16px;height:16px;line-height:15px;margin-left:4px;border-radius:50%;background:#F2B13C;color:#1A1205!important;font:700 13px ' + F + ';text-align:center;text-decoration:none!important;vertical-align:1px}',
       '.ra-link{display:inline-flex;align-items:center;gap:5px;font-weight:bold;cursor:pointer}',
       '.ra-link img{width:16px;height:16px}',
-      '#ra_snobbar{margin:8px 0 12px;border:1px solid #7d510f;border-radius:4px;background:#f4e4bc;overflow:hidden;max-width:640px}',
-      '#ra_snobbar .ra-sb-head{display:flex;justify-content:space-between;align-items:center;padding:5px 10px;background:linear-gradient(#e8d29d,#cfb070);font-weight:bold;color:#3b2604}',
-      '#ra_snobbar .ra-sb-head img{width:16px;height:16px;vertical-align:-3px;margin-right:4px}',
-      '#ra_snobbar .ra-free{font-weight:normal;font-size:11px}',
-      '#ra_snobbar .ra-sb-body{display:flex;gap:10px;padding:10px;flex-wrap:wrap}',
-      '#ra_snobbar .ra-sc{flex:1 1 260px;background:#fff5da;border:1px solid #c1a264;border-radius:4px;padding:8px 10px;display:flex;flex-direction:column;gap:8px}',
-      '#ra_snobbar .ra-sc-t{display:flex;align-items:center;gap:6px;font-size:13px}',
+      // Adelshof: Leiste
+      '#ra_snobbar{margin:8px 0 12px;max-width:680px;background:#0E1621;border:1px solid #2C3F56;border-radius:14px;box-shadow:0 6px 22px rgba(0,0,0,.35);overflow:hidden;font:13px/1.4 ' + F + ';color:#E8EDF3;font-variant-numeric:tabular-nums}',
+      '#ra_snobbar .ra-sb-head{display:flex;justify-content:space-between;align-items:center;padding:11px 14px 4px;font:700 16px ' + G + '}',
+      '#ra_snobbar .ra-sb-head img{display:none}',
+      '#ra_snobbar .ra-sb-head > span::before{content:"⇄";color:#F2B13C;margin-right:7px}',
+      '#ra_snobbar .ra-free{font:600 12px ' + F + ';color:#F2B13C!important;text-decoration:none!important}',
+      '#ra_snobbar .ra-sb-body{display:flex;gap:10px;padding:10px 14px;flex-wrap:wrap}',
+      '#ra_snobbar .ra-sc{flex:1 1 260px;background:#162231;border:1px solid #243447;border-radius:12px;padding:11px 12px;display:flex;flex-direction:column;gap:10px}',
+      '#ra_snobbar .ra-sc-t{display:flex;align-items:center;gap:7px;font-size:14px}',
+      '#ra_snobbar .ra-sc-t b{font-weight:600}',
       '#ra_snobbar .ra-sc-t img{width:18px;height:18px}',
-      '#ra_snobbar .ra-badge{margin-left:auto;font-size:10px;padding:1px 6px;border-radius:8px;background:#ead19b;color:#5b3d07}',
-      '#ra_snobbar .ra-badge.ok{background:#d9ecc4;color:#2e5d12}',
-      '#ra_snobbar .ra-sc-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}',
-      '#ra_snobbar .ra-step{display:inline-flex;border:1px solid #c1a264;border-radius:3px;overflow:hidden;background:#fff}',
-      '#ra_snobbar .ra-step a{width:22px;text-align:center;line-height:22px;background:#e8d29d;color:#3b2604;font-weight:bold;text-decoration:none}',
-      '#ra_snobbar .ra-step a:hover{background:#dcc07f}',
-      '#ra_snobbar .ra-step input{width:44px;border:0;text-align:center;font-weight:bold;-moz-appearance:textfield}',
+      '#ra_snobbar .ra-badge{margin-left:auto;font-size:11px;padding:2px 8px;border-radius:999px;background:rgba(242,177,60,.14);color:#F2B13C;border:1px solid rgba(242,177,60,.35)}',
+      '#ra_snobbar .ra-badge.ok{background:rgba(91,201,138,.12);color:#5BC98A;border-color:rgba(91,201,138,.35)}',
+      '#ra_snobbar .ra-sc-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}',
+      '#ra_snobbar .ra-step{display:inline-flex;align-items:center;background:#1B2A3C;border:1px solid #2C3F56;border-radius:10px;overflow:hidden}',
+      '#ra_snobbar .ra-step a{width:30px;line-height:30px;text-align:center;color:#93A3B8;font-size:16px;text-decoration:none!important}',
+      '#ra_snobbar .ra-step a:hover{background:#243447;color:#E8EDF3}',
+      '#ra_snobbar .ra-step input{width:46px;border:0;background:transparent;color:#E8EDF3;text-align:center;font:700 16px ' + G + ';-moz-appearance:textfield;outline:none}',
       '#ra_snobbar .ra-step input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}',
-      '#ra_snobbar .ra-sc-cost{display:flex;gap:8px;color:#5b4520;font-size:11px;white-space:nowrap}',
+      '#ra_snobbar .ra-sc-cost{display:flex;gap:10px;color:#93A3B8;font-size:12px;white-space:nowrap}',
       '#ra_snobbar .ra-sc-foot{text-align:right}',
-      '#ra_snobbar .ra-sb-note{padding:0 10px 8px;color:#7a6540;font-size:10px}',
-      '#ra{width:620px;max-width:92vw;font-size:12px;color:#2b1c05}',
-      '#ra .ra-top{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 6px}',
-      '#ra .ra-top h3{margin:0;font-size:15px}',
-      '#ra .ra-muted{color:#7a6540;font-size:11px}',
-      '#ra .ra-card{background:#fff5da;border:1px solid #c1a264;border-radius:4px;margin:0 0 8px;overflow:hidden}',
-      '#ra .ra-head{display:flex;justify-content:space-between;align-items:center;padding:4px 8px;',
-      ' background:linear-gradient(#e8d29d,#cfb070);font-weight:bold;color:#3b2604}',
-      '#ra .ra-head a{font-weight:normal;margin-left:10px;cursor:pointer}',
-      '#ra .ra-sum{display:flex;gap:22px;padding:8px 10px 4px;font-size:16px;font-weight:bold}',
-      '#ra .ra-sum span.icon{vertical-align:-3px;margin-right:4px}',
-      '#ra .ra-chips{display:flex;flex-wrap:wrap;gap:5px;padding:2px 10px 8px}',
-      '#ra .ra-chip{display:inline-flex;align-items:center;gap:6px;padding:1px 4px 1px 8px;border:1px solid #c1a264;border-radius:10px;background:#f4e4bc}',
-      '#ra .ra-chip a{color:#8b1a00;font-weight:bold;cursor:pointer;padding:0 3px;text-decoration:none}',
-      '#ra .ra-chip input[type=number]{width:42px;padding:0 2px;text-align:center}',
-      '#ra .ra-info{margin:0 10px 8px;padding:5px 8px;background:#f4e4bc;border-left:3px solid #7d510f;font-size:11px}',
-      '#ra details{padding:0 10px 8px}',
-      '#ra summary{cursor:pointer;color:#603000}',
-      '#ra .ra-grid{display:grid;grid-template-columns:auto repeat(3,auto);gap:4px 10px;align-items:center;margin-top:6px}',
-      '#ra input[type=number]{width:72px;padding:1px 3px}',
-      '#ra .ra-list{max-height:260px;overflow:auto}',
-      '#ra .ra-row{display:grid;grid-template-columns:20px 1fr 190px 50px 92px;gap:6px;align-items:center;padding:4px 8px;border-top:1px solid #ead9ab}',
-      '#ra .ra-row:first-child{border-top:0}',
-      '#ra .ra-row.on{background:#eef5dc}',
-      '#ra .ra-row.sent{background:#e2f0d0;opacity:.75}',
+      '#ra_snobbar .ra-sb-note{padding:0 14px 11px;color:#5d6b7c;font-size:11px}',
+      '#ra_snobbar a.btn,#ra-ov a.btn{display:inline-block;background:#1B2A3C!important;background-image:none!important;color:#E8EDF3!important;border:1px solid #2C3F56!important;border-radius:9px!important;font:600 13px ' + F + '!important;padding:7px 13px;text-decoration:none!important;box-shadow:none!important;text-shadow:none!important}',
+      '#ra_snobbar a.btn:hover,#ra-ov a.btn:hover{background:#243447!important}',
+      '#ra_snobbar a.btn.ra-go,#ra-ov a.btn.btn-confirm-yes{background:#F2B13C!important;color:#1A1205!important;border-color:#F2B13C!important}',
+      '#ra_snobbar a.btn.ra-go:hover,#ra-ov a.btn.btn-confirm-yes:hover{background:#f5c062!important}',
+      // Fenster (eigenes Overlay statt Spielfenster)
+      '#ra-ov{position:fixed;inset:0;z-index:99999;background:rgba(5,10,16,.55);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:24px 10px;font:14px/1.4 ' + F + ';font-variant-numeric:tabular-nums;color:#E8EDF3}',
+      '#ra-ov *{box-sizing:border-box}',
+      '#ra-ov .ra-w{background:#0E1621;border:1px solid #2C3F56;border-radius:16px;box-shadow:0 16px 50px rgba(0,0,0,.5);width:100%;max-width:700px}',
+      '#ra-ov .ra-wt{display:flex;align-items:baseline;gap:10px;padding:14px 16px 10px}',
+      '#ra-ov .ra-wt h1{margin:0;font:700 19px ' + G + ';color:#E8EDF3;letter-spacing:-.01em;white-space:nowrap}',
+      '#ra-ov .ra-wt h1 span{color:#F2B13C}',
+      '#ra-ov .ra-wsub{color:#93A3B8;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}',
+      '#ra-ov .ra-x{margin-left:auto;align-self:center;width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#93A3B8;cursor:pointer;font-weight:400;font-size:16px;flex:0 0 auto}',
+      '#ra-ov .ra-x:hover{background:#1B2A3C;color:#E8EDF3}',
+      '#ra-ov .ra-wb{padding:0 16px 14px}',
+      '#ra-ov a{color:#F2B13C}',
+      '#ra-ov input[type=number],#ra-ov select{background:#1B2A3C;border:1px solid #2C3F56;color:#E8EDF3;border-radius:7px;padding:5px 7px;font:14px ' + F + ';outline:none}',
+      '#ra-ov input[type=number]:focus,#ra-ov select:focus{border-color:#F2B13C}',
+      '#ra-ov input[type=checkbox]{accent-color:#F2B13C;width:16px;height:16px;margin:0}',
+      '#ra-ov span.icon.header{filter:brightness(1.1)}',
+      '#ra{font-size:13px;color:#E8EDF3}',
+      '#ra .ra-top{display:none}',
+      '#ra .ra-muted{color:#93A3B8;font-size:12px}',
+      '#ra .ra-card{background:#162231;border:1px solid #243447;border-radius:12px;margin:0 0 12px;overflow:hidden}',
+      '#ra .ra-head{display:flex;justify-content:space-between;align-items:center;padding:10px 12px 4px;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#93A3B8;font-weight:600}',
+      '#ra .ra-head a{font-weight:600;margin-left:12px;cursor:pointer;color:#F2B13C;text-transform:none;letter-spacing:0;font-size:12px;text-decoration:none}',
+      '#ra .ra-sum{display:flex;gap:20px;align-items:baseline;padding:6px 12px 8px;font:700 22px ' + G + ';color:#E8EDF3;flex-wrap:wrap}',
+      '#ra .ra-sum span.icon{vertical-align:-2px;margin-right:5px}',
+      '#ra .ra-sum .ra-muted{font:13px ' + F + '}',
+      '#ra .ra-chips{display:flex;flex-wrap:wrap;gap:6px;padding:0 12px 10px}',
+      '#ra .ra-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 6px 4px 11px;border:1px solid rgba(242,177,60,.35);border-radius:999px;background:rgba(242,177,60,.14);color:#F2B13C;font-size:13px;font-weight:600}',
+      '#ra .ra-chip a{color:#93A3B8;font-weight:400;cursor:pointer;padding:0 5px;text-decoration:none;font-size:14px}',
+      '#ra .ra-chip a:hover{color:#FF6B5E}',
+      '#ra .ra-chip input[type=number]{width:52px;padding:2px 4px;text-align:center;font-weight:600}',
+      '#ra .ra-info{margin:0 12px 10px;padding:9px 11px;background:#0E1621;border:1px solid #243447;border-left:3px solid #F2B13C;border-radius:8px;font-size:12px;color:#B7C4D4}',
+      '#ra .ra-info b{color:#E8EDF3;font-weight:600}',
+      '#ra details{padding:0 12px 10px}',
+      '#ra summary{cursor:pointer;color:#93A3B8;font-size:12px}',
+      '#ra .ra-grid{display:grid;grid-template-columns:auto repeat(3,auto);gap:6px 12px;align-items:center;margin-top:8px;color:#B7C4D4;font-size:12px}',
+      '#ra input[type=number]{width:78px}',
+      '#ra .ra-list{max-height:300px;overflow:auto;border-top:1px solid #243447}',
+      '#ra .ra-row{display:grid;grid-template-columns:20px 1fr 190px 54px 92px;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid #243447}',
+      '#ra .ra-row:last-child{border-bottom:0}',
+      '#ra .ra-row.on{background:rgba(242,177,60,.05)}',
+      '#ra .ra-row.sent{opacity:.55}',
       '#ra .ra-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
-      '#ra .ra-res{display:flex;gap:8px;white-space:nowrap}',
+      '#ra .ra-name .ra-muted{font-size:11px;margin-left:4px}',
+      '#ra .ra-res{display:flex;gap:10px;white-space:nowrap;font-size:12px}',
       '#ra .ra-res span.icon{transform:scale(.85);margin-right:1px}',
-      '#ra .ra-res.stock{color:#8a7a58}',
-      '#ra .ra-res.plan{font-weight:bold}',
-      '#ra .ra-mer{text-align:right;color:#5b4520}',
-      '#ra .ra-act{height:24px;display:flex;align-items:center;justify-content:flex-end;white-space:nowrap;overflow:hidden}',
-      '#ra .ra-why{font-size:10px;line-height:1.2;display:inline-block;max-width:92px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
-      '#ra .ra-ok{color:#2e7d1a;font-weight:bold;white-space:nowrap}',
-      '#ra .ra-act .ra-ok{display:inline-block;width:80px;text-align:center;font-size:11px}',
-      '#ra .ra-warn{color:#a01800;padding:4px 10px 8px}',
-      '@media (max-width: 640px){',
-      ' #ra{width:auto;max-width:100%}',
-      ' #ra .ra-row{grid-template-columns:22px 1fr auto;grid-template-areas:"c n a" "c r m";row-gap:2px}',
-      ' #ra .ra-row > input{grid-area:c} #ra .ra-row .ra-name{grid-area:n} #ra .ra-row .ra-res{grid-area:r;flex-wrap:wrap;gap:6px}',
-      ' #ra .ra-row .ra-mer{grid-area:m;align-self:end} #ra .ra-row .ra-act{grid-area:a}',
-      ' #ra .ra-list{max-height:50vh}',
-      ' #ra .ra-sum{gap:12px;font-size:14px;flex-wrap:wrap}',
-      ' #ra .ra-foot .btn{width:160px}',
-      '}',
-      '#ra .ra-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:4px 0 0;height:32px}',
+      '#ra .ra-res.stock{color:#5d6b7c}',
+      '#ra .ra-res.plan{font-weight:600;color:#E8EDF3}',
+      '#ra .ra-mer{text-align:right;color:#93A3B8;font-size:12px}',
+      '#ra .ra-act{height:28px;display:flex;align-items:center;justify-content:flex-end;white-space:nowrap;overflow:hidden}',
+      '#ra .ra-act a.btn{padding:4px 10px!important;font-size:12px!important}',
+      '#ra .ra-why{font-size:11px;line-height:1.2;display:inline-block;max-width:92px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#5d6b7c}',
+      '#ra .ra-ok{color:#5BC98A;font-weight:600;white-space:nowrap}',
+      '#ra .ra-act .ra-ok{display:inline-block;width:80px;text-align:center;font-size:12px}',
+      '#ra .ra-warn{color:#FF8B80;padding:4px 12px 10px;font-size:12px}',
+      '#ra .ra-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;height:52px;position:sticky;bottom:0;background:#0E1621;border-top:1px solid #243447;margin:4px -16px -14px;padding:0 16px;border-radius:0 0 16px 16px}',
       '#ra .ra-foot .ra-muted{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
-      '#ra .ra-foot .btn{flex:0 0 auto;width:190px;height:26px;line-height:16px;box-sizing:border-box;text-align:center;font-size:13px;padding:5px 0;overflow:hidden}',
-      '#ra .ra-foot .btn.ra-done{opacity:.6;cursor:default;pointer-events:none}'
+      '#ra .ra-foot .ra-muted b{color:#E8EDF3;font-weight:600}',
+      '#ra-ov #ra .ra-foot a.btn{flex:0 0 auto;width:210px;height:38px;line-height:22px;text-align:center;font-size:14px!important;padding:8px 0!important;overflow:hidden;white-space:nowrap;border-radius:11px!important}',
+      '#ra-ov #ra .ra-foot a.btn.ra-done{opacity:.55;cursor:default;pointer-events:none;background:#1B2A3C!important;color:#5BC98A!important;border-color:#2C3F56!important}',
+      // Auswahlfenster (Schnellleiste)
+      '#ra.ra-pick h3{display:none}',
+      '#ra .ra-pk{background:#162231;border:1px solid #243447;border-radius:12px;padding:10px 12px;margin:0 0 10px}',
+      '#ra .ra-pk > b{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#93A3B8;margin-bottom:6px;font-weight:600}',
+      '#ra .ra-pk-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px}',
+      '#ra .ra-pk-row .ra-pcost{color:#93A3B8;font-size:12px;margin-right:auto}',
+      '#ra .ra-pk a.btn.ra-pgo{background:#F2B13C!important;color:#1A1205!important;border-color:#F2B13C!important}',
+      '@media (max-width: 640px){',
+      ' #ra-ov{padding:0}',
+      ' #ra-ov .ra-w{border-radius:0;min-height:100%;max-width:none}',
+      ' #ra .ra-row{grid-template-columns:22px 1fr auto;grid-template-areas:"c n a" "c r m";row-gap:3px}',
+      ' #ra .ra-row > input{grid-area:c} #ra .ra-row .ra-name{grid-area:n} #ra .ra-row .ra-res{grid-area:r;flex-wrap:wrap;gap:8px}',
+      ' #ra .ra-row .ra-mer{grid-area:m;align-self:end} #ra .ra-row .ra-act{grid-area:a}',
+      ' #ra .ra-list{max-height:none}',
+      ' #ra .ra-sum{gap:12px;font-size:18px}',
+      ' #ra .ra-foot{border-radius:0}',
+      ' #ra-ov #ra .ra-foot a.btn{width:190px;font-size:13px!important}',
+      '}'
     ].join('\n');
     document.head.appendChild(st);
   }
+  // Eigenes Fenster im Sentinel-Look (statt des Spielfensters)
+  function win(html) {
+    css();
+    var $o = $('#ra-ov');
+    if (!$o.length) {
+      $o = $('<div id="ra-ov"><div class="ra-w"><div class="ra-wt"><h1><span>⇄</span> Rohstoffe anfordern</h1>' +
+        '<span class="ra-wsub"></span><b class="ra-x" title="Schließen">✕</b></div><div class="ra-wb"></div></div></div>').appendTo('body');
+      $o.on('click', function (ev) { if (ev.target === this) closeWin(); });
+      $o.on('click', '.ra-x', closeWin);
+      $(document).off('keydown.raov').on('keydown.raov', function (ev) { if (ev.key === 'Escape') closeWin(); });
+    }
+    $o.find('.ra-wsub').text('nach ' + (gd.village.display_name || gd.village.name || ''));
+    $o.find('.ra-wb').html(html);
+    $o.show();
+  }
+  function closeWin() { $('#ra-ov').remove(); $(document).off('keydown.raov'); }
   function marketImg() {
     var base = w.image_base || '/graphic/';
     return '<img src="' + base + 'buildings/market.png" alt="" onerror="this.replaceWith(document.createTextNode(\'⇄\'))">';
@@ -419,7 +473,7 @@
   // =====================================================================
   function startPicker() {
     css();
-    w.Dialog.show('rohAnf', '<div id="ra"><p class="ra-muted" style="padding:14px">Lade Gebäudedaten …</p></div>');
+    win('<div id="ra"><p class="ra-muted" style="padding:14px">Lade Gebäudedaten …</p></div>');
     $.when(getBuildingInfo(), getCoin()).always(function (binfo, conf) {
       binfo = binfo || {};
       conf = conf || { cost: COIN_FALLBACK, isCoin: true };
@@ -438,7 +492,7 @@
           ' <span class="ra-pcost" data-k="coin"></span><a href="#" class="btn ra-pgo" data-k="coin">Anfordern</a></div></div>' : '') +
         '<div class="ra-pk"><a href="#" class="btn ra-pgo" data-k="free">Freie Menge anfordern</a></div>' +
         '<p class="ra-muted" style="margin:8px 0 0">Die Stufe kommt aus den Spieldaten – läuft gerade ein Ausbau, bitte anpassen.</p></div>';
-      w.Dialog.show('rohAnf', html);
+      win(html);
       var $d = $('#ra');
       var unitOf = { coin: conf.cost, snob: SNOB_COST };
       function costHtml(c) { return RES.map(function (r) { return '<span style="margin-right:6px">' + icon(r) + fmt(c[r]) + '</span>'; }).join(''); }
@@ -927,7 +981,7 @@
   function openRequest(items) {
     css();
     var st = { items: items.slice(), incoming: zero(), incomingAuto: false, sources: [], sel: [], plan: null, locked: false, busy: false, binfo: null };
-    w.Dialog.show('rohAnf', '<div id="ra"><p class="ra-muted" style="padding:14px">Lade Dörfer, Laufzeiten und eingehende Rohstoffe …</p></div>');
+    win('<div id="ra"><p class="ra-muted" style="padding:14px">Lade Dörfer, Laufzeiten und eingehende Rohstoffe …</p></div>');
     var srcP = loadSources().then(null, function () { return $.Deferred().resolve([]).promise(); });
     $.when(srcP, loadCallPage(), getBuildingInfo(), getCoin()).done(function (sources, call, binfo, conf) {
       var idMap = (sources && sources.idMap) || {};
@@ -950,7 +1004,7 @@
       st.sel = autoSelect(st);
       render(st);
     }).fail(function () {
-      w.Dialog.show('rohAnf', '<div id="ra"><p class="ra-warn">Konnte die Produktionsübersicht nicht laden (Premium aktiv?).</p></div>');
+      win('<div id="ra"><p class="ra-warn">Konnte die Produktionsübersicht nicht laden (Premium aktiv?).</p></div>');
     });
   }
 
@@ -983,7 +1037,7 @@
 
       '<div class="ra-foot" id="ra_foot"></div>' +
     '</div>';
-    w.Dialog.show('rohAnf', html);
+    win(html);
     bind(st);
     update(st);
   }

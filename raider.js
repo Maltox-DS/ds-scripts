@@ -12,7 +12,7 @@
  */
 (function () {
     'use strict';
-    var VERSION = '1.1.0';
+    var VERSION = '1.2.0';
     if (window.__raider && window.__raider.open) { window.__raider.open(); return; }
     if (typeof game_data === 'undefined' || typeof $ === 'undefined') { alert('Raider bitte im Spiel starten.'); return; }
 
@@ -104,7 +104,8 @@
             var who = takeCfg(d);
             if (d && !d.same) {
                 if (who) toast('Geändert von ' + who);
-                if (phase !== 'preview') render();
+                if (!cfg.profiles[selP]) selP = cfg.porder[0];
+                if (phase !== 'preview' || view === 'prof') render();
                 else if (loadedAt && !sending && needGroups().some(function (g) { return !member[g]; })) loadAll(); else recalc();
             }
         }).catch(function () { setOnline(false); });
@@ -506,7 +507,7 @@
         '#rd .rd-hint{color:var(--muted);font-size:12.5px}#rd .rd-hint b{color:var(--ink);font-weight:600}' +
         '#rd .rd-chips{display:flex;gap:6px;flex-wrap:wrap}#rd .c{padding:6px 12px;border-radius:999px;background:rgba(0,0,0,.25);color:var(--muted);opacity:.55;cursor:pointer;font-size:13px;user-select:none;border:1px solid var(--rule);text-decoration:line-through;text-decoration-color:rgba(184,170,150,.5)}' +
         '#rd .c.on{opacity:1;color:var(--ink);background:rgba(217,164,65,.10);border-color:var(--line2);text-decoration:none}#rd .c:hover{border-color:var(--gold)}#rd .c small{color:var(--goldhi);margin-left:5px;font-size:11px;font-weight:600}#rd .c.sel{border-color:var(--gold);box-shadow:0 0 12px -3px rgba(217,164,65,.6)}' +
-        '#rd .rd-prof{padding:12px 14px 14px;margin-bottom:10px;border-radius:14px;background:linear-gradient(160deg,var(--paper2),var(--paper) 60%,var(--bg2));box-shadow:0 0 0 1px var(--line)}#rd .rd-prof .rd-lbl{margin-top:12px}#rd .rd-ph{display:flex;align-items:baseline;gap:10px}#rd .rd-ph b{font:600 17px Cinzel,"Times New Roman",serif;letter-spacing:.03em;color:var(--ink)}#rd .rd-ed{margin-top:10px;background:rgba(0,0,0,.28);border:1px solid var(--line2);border-radius:12px;padding:10px 12px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;font-size:13px}#rd .rd-ed b{color:var(--goldhi)}' +
+        '#rd .rd-prof{padding:12px 14px 14px;margin-bottom:10px;border-radius:14px;background:linear-gradient(160deg,var(--paper2),var(--paper) 60%,var(--bg2));box-shadow:0 0 0 1px var(--line)}#rd .rd-prof .rd-lbl{margin-top:12px}#rd .rd-ph{display:flex;align-items:baseline;gap:10px}#rd .rd-ph b{font:600 17px Cinzel,"Times New Roman",serif;letter-spacing:.03em;color:var(--ink)}#rd .rd-ttl{font:600 19px Cinzel,"Times New Roman",serif;letter-spacing:.03em;color:var(--goldhi)}#rd .rd-no{display:inline-grid;place-items:center;min-width:24px;height:24px;border-radius:999px;font:700 12px Inter,sans-serif;color:#1A1206;background:linear-gradient(180deg,var(--goldhi),var(--gold))}#rd input.rd-name{flex:1;min-width:120px;font:600 17px Cinzel,"Times New Roman",serif;color:var(--ink);background:transparent;border:1px solid transparent;border-radius:8px;padding:3px 6px;outline:none}#rd input.rd-name:hover,#rd input.rd-name:focus{border-color:var(--line2)}#rd .rd-tools{display:flex;gap:6px;margin-left:auto}#rd .rd-tools b{min-width:30px;height:30px;padding:0 8px;border-radius:999px;display:grid;place-items:center;cursor:pointer;color:var(--muted);font-weight:400;border:1px solid var(--rule);background:rgba(0,0,0,.25);font-size:12px}#rd .rd-tools b:hover{border-color:var(--gold);color:var(--goldhi)}#rd .rd-tools b.rd-del{color:var(--badt);border-color:rgba(217,75,69,.5);font-weight:600}#rd select.rd-sel{background:rgba(0,0,0,.35);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:6px 10px;font:14px Inter,sans-serif;color-scheme:dark;min-width:180px}#rd .rd-ph{align-items:center}#rd .rd-ed{margin-top:10px;background:rgba(0,0,0,.28);border:1px solid var(--line2);border-radius:12px;padding:10px 12px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;font-size:13px}#rd .rd-ed b{color:var(--goldhi)}' +
         '#rd .btn{font:600 15px Inter,sans-serif;padding:11px 22px;border-radius:11px;border:1px solid var(--gold);color:#1A1206;background:linear-gradient(180deg,var(--goldhi),var(--gold) 60%,var(--bronze));box-shadow:inset 0 1px 0 rgba(255,255,255,.25);cursor:pointer;transition:filter .15s,box-shadow .15s,transform .12s}' +
         '#rd .btn:hover{filter:brightness(1.08);box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 0 18px -4px rgba(217,164,65,.7)}#rd .btn:active{transform:translateY(1px)}#rd .btn:disabled{opacity:.5;cursor:default;filter:none}' +
         '#rd .btn.g{background:rgba(0,0,0,.25);color:var(--ink);border-color:var(--line2);box-shadow:none;font-size:13px;padding:7px 13px}#rd .btn.g:hover{border-color:var(--gold);color:var(--goldhi)}' +
@@ -525,7 +526,7 @@
         '#rd-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:linear-gradient(160deg,#232129,#1B1A20);border:1px solid rgba(217,164,65,.30);color:#F7F1E7;padding:10px 16px;border-radius:12px;font:13px Inter,sans-serif;z-index:100000;opacity:0;transition:opacity .2s;pointer-events:none;box-shadow:0 18px 40px -18px rgba(0,0,0,.8)}#rd-toast.on{opacity:1}' +
         '@media(max-width:600px){#rd{padding:0}#rd .rd-w{border-radius:0;min-height:100%}#rd .r{grid-template-columns:minmax(0,1fr) repeat(4,46px);padding:8px 10px}#rd .r .l{display:none}#rd .ov .r{grid-template-columns:12px minmax(0,1fr) repeat(4,42px)}}';
 
-    var view = 'main', phase = 'setup', edUnit = null;   /* edUnit = { p: Profil, u: Einheit } */
+    var view = 'main', phase = 'setup', edUnit = null, selP = null, delAsk = null;   /* edUnit = { p: Profil, u: Einheit } */
     function toast(t) { var el = $('#rd-toast'); if (!el.length) el = $('<div id="rd-toast">').appendTo('body'); el.text(t).addClass('on'); clearTimeout(toast.t); toast.t = setTimeout(function () { el.removeClass('on'); }, 2800); }
     function busy(html) { $('#rd-body').html('<div class="rd-msg">' + html + '</div>'); }
 
@@ -555,7 +556,7 @@
             cfg = c.cfg; ver = c.v; toast('Sentinel nicht erreichbar – rechne mit dem Stand vom ' + new Date(c.ts).toLocaleString('de-DE'));
         }).then(function () {
             pollTimer = setInterval(poll, POLL);
-            phase = 'setup'; render();
+            selP = cfg.porder[0]; phase = 'setup'; render();
         }).catch(function (e) { busy('<b class="rd-err">' + esc(e.message || e) + '</b>'); });
     }
 
@@ -565,7 +566,8 @@
         var a = document.activeElement;
         if (a && $(a).closest('#rd').length && /INPUT/.test(a.tagName)) { render.pending = true; return; }
         render.pending = false;
-        $('#rd-body').html(view === 'ov' ? ovHtml() : phase === 'preview' && plan ? previewHtml() : setupHtml());
+        if (!cfg.profiles[selP]) selP = cfg.porder[0];
+        $('#rd-body').html(view === 'ov' ? ovHtml() : view === 'prof' ? profHtml() : mainHtml());
     }
     function retInput(pid) {
         var p = cfg.profiles[pid], r = p.ret || {}, mode = r.mode || 'multi', t = targetMs(p);
@@ -576,29 +578,55 @@
             return '<span data-p="' + pid + '" data-m="' + m[0] + '" class="' + (m[0] === mode ? 'on' : '') + '">' + m[1] + '</span>';
         }).join('') + '</div>' + input + '</div>';
     }
-    function setupHtml() {
-        var h = cfg.porder.map(function (pid) {
-            var p = cfg.profiles[pid], eu = edUnit && edUnit.p === pid ? edUnit.u : null;
-            var g = '<div class="rd-prof"><div class="rd-ph"><b>' + esc(p.name) + '</b><span class="rd-hint">Gruppe ' + esc(p.group_name || (p.group === '0' ? 'Alle' : p.group)) + '</span></div>';
-            g += '<div class="rd-lbl">Rückkehr</div>' + retInput(pid);
-            g += '<div class="rd-lbl">Einheiten <i>· antippen = an/aus · ✎ = Reserve/Max</i></div><div class="rd-chips">' + worldUnits.map(function (u) {
-                var x = (p.units || {})[u] || {}, tag = (x.res > 0 ? '−' + fmt(x.res) : '') + (x.max > 0 ? (x.res > 0 ? ' ' : '') + '≤' + fmt(x.max) : '');
-                return '<span class="c' + (x.on ? ' on' : '') + (eu === u ? ' sel' : '') + '" data-p="' + pid + '" data-u="' + u + '">' + UNIT_DE[u] + (tag ? '<small>' + tag + '</small>' : '') + '</span>';
-            }).join('') + '<span class="c on" data-p="' + pid + '" data-edit="1" title="Reserve/Max">✎</span></div>';
-            if (eu) {
-                var ex = (p.units || {})[eu] || {};
-                g += '<div class="rd-ed"><b>' + UNIT_DE[eu] + '</b> Reserve <input class="n" data-p="' + pid + '" data-r="res" value="' + (ex.res || 0) + '"> Max <input class="n" data-p="' + pid + '" data-r="max" placeholder="∞" value="' + (ex.max || '') + '">' +
-                    '<span class="rd-hint">' + worldUnits.map(function (u) { return '<a href="#" data-p="' + pid + '" data-eu="' + u + '" style="color:' + (u === eu ? '#FFD47A' : '#B8AA96') + ';margin-right:6px">' + UNIT_SHORT[u] + '</a>'; }).join('') + '</span></div>';
-            }
-            return g + '</div>';
-        }).join('');
+    function unitsHtml(pid) {
+        var p = cfg.profiles[pid], eu = edUnit && edUnit.p === pid ? edUnit.u : null;
+        var g = '<div class="rd-chips">' + worldUnits.map(function (u) {
+            var x = (p.units || {})[u] || {}, tag = (x.res > 0 ? '−' + fmt(x.res) : '') + (x.max > 0 ? (x.res > 0 ? ' ' : '') + '≤' + fmt(x.max) : '');
+            return '<span class="c' + (x.on ? ' on' : '') + (eu === u ? ' sel' : '') + '" data-p="' + pid + '" data-u="' + u + '">' + UNIT_DE[u] + (tag ? '<small>' + tag + '</small>' : '') + '</span>';
+        }).join('') + '<span class="c on" data-p="' + pid + '" data-edit="1" title="Reserve/Max">✎</span></div>';
+        if (eu) {
+            var ex = (p.units || {})[eu] || {};
+            g += '<div class="rd-ed"><b>' + UNIT_DE[eu] + '</b> Reserve <input class="n" data-p="' + pid + '" data-r="res" value="' + (ex.res || 0) + '"> Max <input class="n" data-p="' + pid + '" data-r="max" placeholder="∞" value="' + (ex.max || '') + '">' +
+                '<span class="rd-hint">' + worldUnits.map(function (u) { return '<a href="#" data-p="' + pid + '" data-eu="' + u + '" style="color:' + (u === eu ? '#FFD47A' : '#B8AA96') + ';margin-right:6px">' + UNIT_SHORT[u] + '</a>'; }).join('') + '</span></div>';
+        }
+        return g;
+    }
+    /* Hauptansicht: Profil-Reiter, Rückkehr und Einheiten des gewählten Profils, darunter Berechnen bzw. die Vorschau */
+    function mainHtml() {
+        var cnt = {};
+        if (phase === 'preview' && plan) plan.list.forEach(function (x) { cnt[x.pid] = (cnt[x.pid] || 0) + 1; });
+        var h = '<div class="rd-pp">' + cfg.porder.map(function (id) {
+            return '<span data-p="' + id + '" class="' + (id === selP ? 'on' : '') + '">' + esc(cfg.profiles[id].name) + (cnt[id] != null ? '<small>' + cnt[id] + '</small>' : '') + '</span>';
+        }).join('') + '<span data-v="prof" title="Profile bearbeiten">＋ Profile</span></div>';
+        h += '<div class="rd-lbl">Rückkehr · ' + esc(cfg.profiles[selP].name) + '</div>' + retInput(selP);
+        h += '<div class="rd-lbl">Einheiten <i>· antippen = an/aus · ✎ = Reserve/Max</i></div>' + unitsHtml(selP);
         h += migrateHtml();
-        h += '<div class="rd-send"><button class="btn" id="rd-calc">Berechnen</button><span class="rd-hint">' + (cfg.porder.length > 1 ? 'rechnet alle ' + cfg.porder.length + ' Profile auf einmal · ' : '') + 'Enter = Berechnen</span></div>';
-        return h;
+        if (phase === 'preview' && plan) return h + previewHtml();
+        return h + '<div class="rd-send"><button class="btn" id="rd-calc">Berechnen</button><span class="rd-hint">' + (cfg.porder.length > 1 ? 'rechnet alle ' + cfg.porder.length + ' Profile auf einmal · ' : '') + 'Enter = Berechnen</span></div>';
+    }
+    /* Menü „Profile“: alle Profile bearbeiten, neue anlegen, Reihenfolge (oben = Vorrang), löschen */
+    function profHtml() {
+        if (!groups) { loadGroups().then(render); }
+        var gs = (groups || []).map(function (g) { return { id: g.id === allGroupId ? '0' : g.id, name: g.name }; });
+        if (!gs.some(function (g) { return g.id === '0'; })) gs.unshift({ id: '0', name: 'Alle' });
+        var h = '<div class="rd-row" style="justify-content:space-between;margin-bottom:10px"><b class="rd-ttl">Profile</b><span class="rd-hint">oben = Vorrang, wenn ein Dorf in mehreren Gruppen ist</span></div>';
+        h += cfg.porder.map(function (pid, i) {
+            var p = cfg.profiles[pid], gsel = gs.slice();
+            if (!gsel.some(function (g) { return g.id === String(p.group); })) gsel.push({ id: String(p.group), name: p.group_name || ('Gruppe ' + p.group) });
+            return '<div class="rd-prof"><div class="rd-ph"><span class="rd-no">' + (i + 1) + '</span><input class="rd-name" data-p="' + pid + '" value="' + esc(p.name) + '">' +
+                '<span class="rd-tools"><b data-up="' + i + '" title="höher">▲</b><b data-down="' + i + '" title="tiefer">▼</b>' +
+                (delAsk === pid ? '<b class="rd-del" data-del="' + pid + '">wirklich löschen?</b>' : '<b data-ask="' + pid + '" title="löschen">🗑</b>') + '</span></div>' +
+                '<div class="rd-lbl">Dorfgruppe</div><select class="rd-sel" data-p="' + pid + '">' + gsel.map(function (g) {
+                    return '<option value="' + esc(g.id) + '"' + (String(p.group) === g.id ? ' selected' : '') + '>' + esc(g.name) + '</option>';
+                }).join('') + '</select>' + (groups ? '' : ' <span class="rd-hint">lade Gruppen …</span>') +
+                '<div class="rd-lbl">Rückkehr</div>' + retInput(pid) +
+                '<div class="rd-lbl">Einheiten <i>· antippen = an/aus · ✎ = Reserve/Max</i></div>' + unitsHtml(pid) + '</div>';
+        }).join('');
+        return h + '<div class="rd-send"><button class="btn g" id="rd-new">＋ Neues Profil</button><button class="btn" id="rd-done">Fertig</button>' +
+            '<span class="rd-hint">Änderungen gelten sofort für alle (Sentinel)</span></div>';
     }
     function previewHtml() {
-        var h = '<div class="rd-row" style="justify-content:space-between"><button class="btn g" id="rd-back">← Zeiten ändern</button><span class="rd-hint">' +
-            cfg.porder.map(function (pid) { var c = plan.list.filter(function (x) { return x.pid === pid; }).length; return esc(cfg.profiles[pid].name) + ' <b>' + c + '</b> · zurück ' + hm(plan.t0[pid]); }).join(' &nbsp;|&nbsp; ') + '</span></div>';
+        var h = '';
 
         var rows = plan.list, sq = 0, loot = 0, rate = 0, ends = [], vill = 0;
         rows.forEach(function (x) {
@@ -688,7 +716,7 @@
         var parts = path.split('.'), o = cfg.profiles[pid];
         for (var i = 0; i < parts.length - 1; i++) { o[parts[i]] = o[parts[i]] || {}; o = o[parts[i]]; }
         o[parts[parts.length - 1]] = value;
-        render();
+        if (phase === 'preview' && plan && !/^(name|group)/.test(path)) recalc(); else render();
         clearTimeout(profileSet.t);
         profileSet.q = (profileSet.q || []).filter(function (x) { return x.p !== key; }).concat([{ p: key, v: value }]);
         profileSet.t = setTimeout(function () { var q = profileSet.q; profileSet.q = []; sSet(q); }, 500);
@@ -696,7 +724,7 @@
     function calc() {
         if (sending) return;
         edUnit = null; phase = 'preview'; view = 'main';
-        if (!loadedAt) return loadAll();
+        if (!loadedAt || needGroups().some(function (g) { return !member[g]; })) return loadAll();
         recalc();
     }
     function bind() {
@@ -725,7 +753,35 @@
         });
         $r.on('input', 'input.n', function () { var n = parseInt($(this).val(), 10); profileSet(String($(this).data('p')), 'units.' + edUnit.u + '.' + $(this).data('r'), n > 0 ? n : 0); });
         $r.on('click', '#rd-calc', calc);
-        $r.on('click', '#rd-back', function () { if (sending) return; phase = 'setup'; render(); });
+        $r.on('click', '.rd-pp span', function () {
+            if ($(this).data('v') === 'prof') { view = 'prof'; edUnit = null; render(); return; }
+            selP = String($(this).data('p')); edUnit = null; render();
+        });
+        $r.on('click', '#rd-done', function () { view = 'main'; edUnit = null; delAsk = null; if (phase === 'preview' && plan) { if (needGroups().some(function (g) { return !member[g]; })) loadAll(); else recalc(); } else render(); });
+        $r.on('input', 'input.rd-name', function () { var v = $(this).val().trim(); if (v) profileSet(String($(this).data('p')), 'name', v.slice(0, 40)); });
+        $r.on('change', 'select.rd-sel', function () {
+            var pid = String($(this).data('p')), o = this.options[this.selectedIndex];
+            profileSet(pid, 'group', o.value); profileSet(pid, 'group_name', o.text);
+        });
+        $r.on('click', '[data-up],[data-down]', function () {
+            var i = +($(this).data('up') != null ? $(this).data('up') : $(this).data('down')), j = $(this).data('up') != null ? i - 1 : i + 1, o = cfg.porder.slice();
+            if (j < 0 || j >= o.length) return;
+            var t = o[i]; o[i] = o[j]; o[j] = t; cfg.porder = o; render(); sSet([{ p: 'porder', v: o }]);
+        });
+        $r.on('click', '[data-ask]', function () { if (cfg.porder.length < 2) return toast('Ein Profil muss bleiben'); delAsk = String($(this).data('ask')); render(); });
+        $r.on('click', '[data-del]', function () {
+            var pid = String($(this).data('del'));
+            delete cfg.profiles[pid]; cfg.porder = cfg.porder.filter(function (x) { return x !== pid; }); delAsk = null;
+            if (selP === pid) selP = cfg.porder[0];
+            render(); sSet([{ p: 'profiles.' + pid, del: true }]);
+        });
+        $r.on('click', '#rd-new', function () {
+            var id = 'p' + Date.now().toString(36), np = clone(cfg.profiles[selP] || cfg.profiles[cfg.porder[0]]);
+            np.id = id; np.name = 'Neues Profil'; np.group = '0'; np.group_name = 'Alle';
+            cfg.profiles[id] = np; cfg.porder = cfg.porder.concat([id]); selP = id;
+            render(); sSet([{ p: 'profiles.' + id, v: np }, { p: 'porder', v: cfg.porder }]);
+            setTimeout(function () { var el = $('#rd input.rd-name[data-p="' + id + '"]')[0]; if (el) { el.focus(); el.select(); } }, 50);
+        });
         $r.on('focusout', 'input', function () { setTimeout(function () { if (render.pending) render(); }, 60); });
         $r.on('keydown', 'input', function (e) { if (e.key === 'Enter') { e.preventDefault(); this.blur(); } });
         $r.on('click', '.rd-list:not(.ov) .r[data-v]', function () {

@@ -40,7 +40,8 @@ Stammesdeff aus dem Stammesforum verschicken (SD-Thread mit Tabelle „ID · Dor
 - Alle Tabs teilen sich einen Plan: Kein Dorf wird für zwei Ziele doppelt verplant.
 - Gebucht wird wie bisher über MoleBot. Das Skript stellt keine eigenen Anfragen ans Spiel und schickt nichts ab.
 
-**Einbinden (Tampermonkey):** <https://raw.githubusercontent.com/Maltox-DS/ds-scripts/main/sdHelfer.user.js> öffnen → Installieren.
+**Einbinden (Tampermonkey):** <https://raw.githubusercontent.com/Maltox-DS/ds-scripts/main/sdHelfer.user.js?v=200> öffnen → Installieren.
+Ab Version 2.0 ist das nur ein Lader: Neue Stände kommen von selbst (spätestens nach 5 Minuten), Tampermonkey muss nicht mehr aktualisiert werden.
 Beim ersten Mal im Browser **Pop-ups für die-staemme.de erlauben**, sonst geht nur der erste Tab auf.
 
 ## Mass Scavenge Extended by Maltox

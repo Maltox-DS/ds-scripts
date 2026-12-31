@@ -12,7 +12,7 @@
  */
 (function () {
     'use strict';
-    var VERSION = '1.2.0';
+    var VERSION = '1.2.1';
     if (window.__raider && window.__raider.open) { window.__raider.open(); return; }
     if (typeof game_data === 'undefined' || typeof $ === 'undefined') { alert('Raider bitte im Spiel starten.'); return; }
 
@@ -82,7 +82,13 @@
     function sApi(path, body) {
         var url = LINK.url.replace(/\/$/, '') + '/api/raider/' + path + (path.indexOf('?') >= 0 ? '&' : '?') + 'k=' + encodeURIComponent(LINK.k);
         return fetch(url, body ? { method: 'POST', headers: sHeaders(true), body: JSON.stringify(body) } : { headers: sHeaders(false) })
-            .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+            .catch(function () { throw new Error('Server nicht erreichbar'); })
+            .then(function (r) {
+                if (r.status === 404) throw new Error('Sentinel kennt Raider nicht (alte Sentinel-Fassung?)');
+                if (r.status === 403) throw new Error('Raider-Schlüssel passt nicht – Sentinel-Skript einmal neu laden');
+                if (!r.ok) throw new Error('Sentinel antwortet mit Fehler ' + r.status);
+                return r.json();
+            });
     }
     function takeCfg(d) {
         if (!d || !d.ok || d.same) return '';
@@ -108,9 +114,15 @@
                 if (phase !== 'preview' || view === 'prof') render();
                 else if (loadedAt && !sending && needGroups().some(function (g) { return !member[g]; })) loadAll(); else recalc();
             }
-        }).catch(function () { setOnline(false); });
+        }).catch(function (e) { setOnline(false, e); });
     }
-    function setOnline(on) { online = on; $('#rd-live').toggleClass('off', !on).attr('title', on ? 'mit Sentinel verbunden' : 'Sentinel nicht erreichbar'); }
+    var lastErr = '';
+    function setOnline(on, e) {
+        var was = online; online = on; lastErr = on ? '' : String((e && e.message) || 'Server nicht erreichbar');
+        $('#rd-live').toggleClass('off', !on).attr('title', on ? 'mit Sentinel verbunden' : lastErr);
+        $('#rd-conn').text(on ? 'Sentinel' : 'offline – ' + lastErr + ' · antippen = neu verbinden').toggleClass('off', !on);
+        if (on && !was && loadedAt === 0 && $('#rd').length) render();
+    }
 
     /* ================= Spieldaten lesen ================= */
     var params = {};
@@ -287,7 +299,7 @@
     /* ================= Rückkehrzeit je Profil ================= */
     function targetMs(p) {
         var r = p.ret || {}, now = nowMs(), gap = Math.max(0, +((cfg.plan || {}).gap) || 0) * 60000, mode = r.mode || 'multi';
-        if (mode === 'duration') return now + Math.max(0.1, +r.hours || 0) * 3600000;
+        if (mode === 'duration') return now + Math.max(1, Math.round(+r.hours || 0)) * 3600000;
         var list = [];
         if (mode === 'daily') list = [r.daily || '07:30'];
         for (var d = 0; d < 9; d++) {
@@ -303,7 +315,7 @@
     }
     function retLabel(p) {
         var r = p.ret || {};
-        return r.mode === 'duration' ? (String(r.hours || 0).replace('.', ',') + ' h') : r.mode === 'daily' ? ('täglich ' + (r.daily || '')) : 'Wochenplan';
+        return r.mode === 'duration' ? (Math.max(1, Math.round(+r.hours || 0)) + ' h') : r.mode === 'daily' ? ('täglich ' + (r.daily || '')) : 'Wochenplan';
     }
 
     /* ================= Rechnen ================= */
@@ -507,7 +519,7 @@
         '#rd .rd-hint{color:var(--muted);font-size:12.5px}#rd .rd-hint b{color:var(--ink);font-weight:600}' +
         '#rd .rd-chips{display:flex;gap:6px;flex-wrap:wrap}#rd .c{padding:6px 12px;border-radius:999px;background:rgba(0,0,0,.25);color:var(--muted);opacity:.55;cursor:pointer;font-size:13px;user-select:none;border:1px solid var(--rule);text-decoration:line-through;text-decoration-color:rgba(184,170,150,.5)}' +
         '#rd .c.on{opacity:1;color:var(--ink);background:rgba(217,164,65,.10);border-color:var(--line2);text-decoration:none}#rd .c:hover{border-color:var(--gold)}#rd .c small{color:var(--goldhi);margin-left:5px;font-size:11px;font-weight:600}#rd .c.sel{border-color:var(--gold);box-shadow:0 0 12px -3px rgba(217,164,65,.6)}' +
-        '#rd .rd-prof{padding:12px 14px 14px;margin-bottom:10px;border-radius:14px;background:linear-gradient(160deg,var(--paper2),var(--paper) 60%,var(--bg2));box-shadow:0 0 0 1px var(--line)}#rd .rd-prof .rd-lbl{margin-top:12px}#rd .rd-ph{display:flex;align-items:baseline;gap:10px}#rd .rd-ph b{font:600 17px Cinzel,"Times New Roman",serif;letter-spacing:.03em;color:var(--ink)}#rd .rd-ttl{font:600 19px Cinzel,"Times New Roman",serif;letter-spacing:.03em;color:var(--goldhi)}#rd .rd-no{display:inline-grid;place-items:center;min-width:24px;height:24px;border-radius:999px;font:700 12px Inter,sans-serif;color:#1A1206;background:linear-gradient(180deg,var(--goldhi),var(--gold))}#rd input.rd-name{flex:1;min-width:120px;font:600 17px Cinzel,"Times New Roman",serif;color:var(--ink);background:transparent;border:1px solid transparent;border-radius:8px;padding:3px 6px;outline:none}#rd input.rd-name:hover,#rd input.rd-name:focus{border-color:var(--line2)}#rd .rd-tools{display:flex;gap:6px;margin-left:auto}#rd .rd-tools b{min-width:30px;height:30px;padding:0 8px;border-radius:999px;display:grid;place-items:center;cursor:pointer;color:var(--muted);font-weight:400;border:1px solid var(--rule);background:rgba(0,0,0,.25);font-size:12px}#rd .rd-tools b:hover{border-color:var(--gold);color:var(--goldhi)}#rd .rd-tools b.rd-del{color:var(--badt);border-color:rgba(217,75,69,.5);font-weight:600}#rd select.rd-sel{background:rgba(0,0,0,.35);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:6px 10px;font:14px Inter,sans-serif;color-scheme:dark;min-width:180px}#rd .rd-ph{align-items:center}#rd .rd-ed{margin-top:10px;background:rgba(0,0,0,.28);border:1px solid var(--line2);border-radius:12px;padding:10px 12px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;font-size:13px}#rd .rd-ed b{color:var(--goldhi)}' +
+        '#rd .rd-prof{padding:12px 14px 14px;margin-bottom:10px;border-radius:14px;background:linear-gradient(160deg,var(--paper2),var(--paper) 60%,var(--bg2));box-shadow:0 0 0 1px var(--line)}#rd .rd-prof .rd-lbl{margin-top:12px}#rd .rd-ph{display:flex;align-items:baseline;gap:10px}#rd .rd-ph b{font:600 17px Cinzel,"Times New Roman",serif;letter-spacing:.03em;color:var(--ink)}#rd .rd-ttl{font:600 19px Cinzel,"Times New Roman",serif;letter-spacing:.03em;color:var(--goldhi)}#rd .rd-no{display:inline-grid;place-items:center;min-width:24px;height:24px;border-radius:999px;font:700 12px Inter,sans-serif;color:#1A1206;background:linear-gradient(180deg,var(--goldhi),var(--gold))}#rd input.rd-name{flex:1;min-width:120px;font:600 17px Cinzel,"Times New Roman",serif;color:var(--ink);background:transparent;border:1px solid transparent;border-radius:8px;padding:3px 6px;outline:none}#rd input.rd-name:hover,#rd input.rd-name:focus{border-color:var(--line2)}#rd .rd-tools{display:flex;gap:6px;margin-left:auto}#rd .rd-tools b{min-width:30px;height:30px;padding:0 8px;border-radius:999px;display:grid;place-items:center;cursor:pointer;color:var(--muted);font-weight:400;border:1px solid var(--rule);background:rgba(0,0,0,.25);font-size:12px}#rd .rd-tools b:hover{border-color:var(--gold);color:var(--goldhi)}#rd .rd-tools b.rd-del{color:var(--badt);border-color:rgba(217,75,69,.5);font-weight:600}#rd select.rd-sel{background:rgba(0,0,0,.35);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:6px 10px;font:14px Inter,sans-serif;color-scheme:dark;min-width:180px}#rd .rd-ph{align-items:center}#rd .rd-nav{display:flex;gap:4px;margin:0 18px 14px;padding:4px;border-radius:12px;background:rgba(0,0,0,.3);border:1px solid var(--line)}#rd .rd-nav span{flex:1;text-align:center;padding:8px 6px;border-radius:9px;cursor:pointer;color:var(--muted);font-size:13.5px;font-weight:500;white-space:nowrap}#rd .rd-nav span:hover{color:var(--ink)}#rd .rd-nav span.on{background:linear-gradient(180deg,var(--goldhi),var(--gold));color:#1A1206;font-weight:600}#rd .rd-conn{font-size:12px;color:var(--ok);cursor:pointer;max-width:46%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#rd .rd-conn.off{color:var(--badt)}#rd .rd-ed{margin-top:10px;background:rgba(0,0,0,.28);border:1px solid var(--line2);border-radius:12px;padding:10px 12px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;font-size:13px}#rd .rd-ed b{color:var(--goldhi)}' +
         '#rd .btn{font:600 15px Inter,sans-serif;padding:11px 22px;border-radius:11px;border:1px solid var(--gold);color:#1A1206;background:linear-gradient(180deg,var(--goldhi),var(--gold) 60%,var(--bronze));box-shadow:inset 0 1px 0 rgba(255,255,255,.25);cursor:pointer;transition:filter .15s,box-shadow .15s,transform .12s}' +
         '#rd .btn:hover{filter:brightness(1.08);box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 0 18px -4px rgba(217,164,65,.7)}#rd .btn:active{transform:translateY(1px)}#rd .btn:disabled{opacity:.5;cursor:default;filter:none}' +
         '#rd .btn.g{background:rgba(0,0,0,.25);color:var(--ink);border-color:var(--line2);box-shadow:none;font-size:13px;padding:7px 13px}#rd .btn.g:hover{border-color:var(--gold);color:var(--goldhi)}' +
@@ -534,8 +546,9 @@
         if ($('#rd').length) { $('#rd').show(); return; }
         if (!$('#rd-css').length) $('<style id="rd-css">').text(CSS).appendTo('head');
         if (!$('#rd-font').length) $('<link id="rd-font" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600;700&display=swap">').appendTo('head');
-        $('body').append('<div id="rd"><div class="rd-w"><div class="rd-top"><span class="rd-crest">⛏</span><h1>Raider</h1><span class="live off" id="rd-live"></span>' +
-            '<div class="rd-ico"><b data-v="main" class="on" title="Raubzug">⛏</b><b data-v="ov" title="Übersicht">◷</b><b data-a="reload" title="Neu laden">↻</b><b data-a="cfg" title="Einstellungen in Sentinel">⚙</b><b data-a="close" title="Schließen">✕</b></div></div>' +
+        $('body').append('<div id="rd"><div class="rd-w"><div class="rd-top"><span class="rd-crest">⛏</span><h1>Raider</h1><span class="live off" id="rd-live"></span><span class="rd-conn off" id="rd-conn" data-a="retry">verbinde …</span>' +
+            '<div class="rd-ico"><b data-a="reload" title="Spieldaten neu laden">↻</b><b data-a="cfg" title="Einstellungen in Sentinel">⚙</b><b data-a="close" title="Schließen">✕</b></div></div>' +
+            '<div class="rd-nav"><span data-v="main" class="on">⛏ Raubzug</span><span data-v="ov">◷ Übersicht</span><span data-v="prof">☰ Profile</span></div>' +
             '<div class="rd-body" id="rd-body"></div><div class="rd-foot">Raider ' + VERSION + ' by Maltox · Einstellungen gelten für alle über Sentinel</div></div></div>');
         bind();
         start();
@@ -549,8 +562,8 @@
             return;
         }
         busy('Verbinde mit Sentinel …');
-        sApi('cfg').then(function (d) { setOnline(true); takeCfg(d); }).catch(function () {
-            setOnline(false);
+        sApi('cfg').then(function (d) { setOnline(true); takeCfg(d); }).catch(function (e) {
+            setOnline(false, e);
             var c = lsGet('raider_cfg', null);
             if (!c || !c.cfg) throw new Error('Sentinel nicht erreichbar und noch keine Einstellungen gespeichert.');
             cfg = c.cfg; ver = c.v; toast('Sentinel nicht erreichbar – rechne mit dem Stand vom ' + new Date(c.ts).toLocaleString('de-DE'));
@@ -562,7 +575,7 @@
 
     function render() {
         if (!$('#rd').length || !cfg) return;
-        $('#rd .rd-ico b[data-v]').removeClass('on').filter('[data-v="' + view + '"]').addClass('on');
+        $('#rd .rd-nav span').removeClass('on').filter('[data-v="' + view + '"]').addClass('on');
         var a = document.activeElement;
         if (a && $(a).closest('#rd').length && /INPUT/.test(a.tagName)) { render.pending = true; return; }
         render.pending = false;
@@ -571,7 +584,7 @@
     }
     function retInput(pid) {
         var p = cfg.profiles[pid], r = p.ret || {}, mode = r.mode || 'multi', t = targetMs(p);
-        var input = mode === 'duration' ? '<input class="t" data-p="' + pid + '" data-k="hours" value="' + String(r.hours || 4).replace('.', ',') + '"> <span class="rd-hint">Stunden · zurück <b>' + when(t) + '</b></span>'
+        var input = mode === 'duration' ? '<input class="t" data-p="' + pid + '" data-k="hours" inputmode="numeric" value="' + Math.max(1, Math.round(+r.hours || 4)) + '"> <span class="rd-hint">Stunden · zurück <b>' + when(t) + '</b></span>'
             : mode === 'daily' ? '<input class="t" data-p="' + pid + '" data-k="daily" value="' + esc(r.daily || '07:30') + '"> <span class="rd-hint">zurück <b>' + when(t) + '</b> · in ' + dur((t - nowMs()) / 1000) + '</span>'
             : '<span class="rd-hint">nächste Zeit aus dem Wochenplan: <b>' + when(t) + '</b> · in ' + dur((t - nowMs()) / 1000) + '</span>';
         return '<div class="rd-row"><div class="rd-seg">' + [['duration', 'Laufzeit'], ['daily', 'Täglich um'], ['multi', 'Mehrere Zeiten']].map(function (m) {
@@ -597,7 +610,7 @@
         if (phase === 'preview' && plan) plan.list.forEach(function (x) { cnt[x.pid] = (cnt[x.pid] || 0) + 1; });
         var h = '<div class="rd-pp">' + cfg.porder.map(function (id) {
             return '<span data-p="' + id + '" class="' + (id === selP ? 'on' : '') + '">' + esc(cfg.profiles[id].name) + (cnt[id] != null ? '<small>' + cnt[id] + '</small>' : '') + '</span>';
-        }).join('') + '<span data-v="prof" title="Profile bearbeiten">＋ Profile</span></div>';
+        }).join('') + '</div>';
         h += '<div class="rd-lbl">Rückkehr · ' + esc(cfg.profiles[selP].name) + '</div>' + retInput(selP);
         h += '<div class="rd-lbl">Einheiten <i>· antippen = an/aus · ✎ = Reserve/Max</i></div>' + unitsHtml(selP);
         h += migrateHtml();
@@ -663,7 +676,7 @@
         return h;
     }
     function ovHtml() {
-        if (!loadedAt) return '<div class="rd-msg">Noch nichts geladen – erst <b>Berechnen</b> drücken (oder ↻).</div>';
+        if (!loadedAt) return '<div class="rd-msg">Lade Raubzüge …</div>';
         var now = nowMs(), rows = Object.keys(V).map(function (id) { return V[id]; }).sort(function (a, b) { return vShort(a).localeCompare(vShort(b), 'de', { numeric: true }); });
         var away = 0, freeN = 0, h = '';
         var body = rows.map(function (v) {
@@ -699,7 +712,7 @@
             first = false;
             var units = {};
             UNITS.forEach(function (u) { units[u] = { on: te[u] != null ? (te[u] === true || te[u] === 'true') : u !== 'knight', res: parseInt(kh[u], 10) || 0, max: parseInt(mx[u], 10) || 0 }; });
-            var hours = parseFloat(String(rt.off != null ? rt.off : 4).replace(',', '.')) || 4;
+            var hours = Math.max(1, Math.round(parseFloat(String(rt.off != null ? rt.off : 4).replace(',', '.')) || 4));
             var g = String(old.list[name].group || '0');
             var gname = ((groups || []).filter(function (x) { return x.id === g; })[0] || { name: g === '0' ? 'Alle' : 'Gruppe ' + g }).name;
             ops.push({ p: 'profiles.' + id, v: { id: id, name: name, group: g === allGroupId ? '0' : g, group_name: gname, ret: { mode: 'duration', hours: hours, daily: '07:30' }, units: units } });
@@ -730,6 +743,13 @@
     function bind() {
         var $r = $('#rd');
         $r.on('click', function (e) { if (e.target.id === 'rd') close(); });
+        $r.on('click', '.rd-nav span', function () {
+            view = $(this).data('v'); edUnit = null; delAsk = null;
+            if (view === 'ov' && !loadedAt) { render(); return loadAll(); }
+            if (view === 'main' && phase === 'preview' && plan && needGroups().some(function (g) { return !member[g]; })) { render(); return loadAll(); }
+            render();
+        });
+        $r.on('click', '#rd-conn', function () { $('#rd-conn').text('verbinde …'); poll(); });
         $r.on('click', '.rd-ico b', function () {
             var v = $(this).data('v'), a = $(this).data('a');
             if (v) { view = v; render(); }
@@ -748,13 +768,12 @@
         $r.on('click', '[data-eu]', function (e) { e.preventDefault(); edUnit = { p: String($(this).data('p')), u: $(this).data('eu') }; render(); });
         $r.on('input', 'input.t', function () {
             var pid = String($(this).data('p')), k = $(this).data('k'), val = $(this).val();
-            if (k === 'hours') { var n = parseFloat(String(val).replace(',', '.')); if (n > 0 && n < 200) profileSet(pid, 'ret.hours', n); }
+            if (k === 'hours') { var n = parseInt(String(val).replace(/\D/g, ''), 10); if (String(val).replace(/\D/g, '') !== String(val)) $(this).val(isNaN(n) ? '' : n); if (n > 0 && n < 200) profileSet(pid, 'ret.hours', n); }
             if (k === 'daily') { var m = String(val).match(/^(\d{1,2})[:.]?(\d{2})$/); if (m && +m[1] < 24 && +m[2] < 60) profileSet(pid, 'ret.daily', ('0' + m[1]).slice(-2) + ':' + m[2]); }
         });
         $r.on('input', 'input.n', function () { var n = parseInt($(this).val(), 10); profileSet(String($(this).data('p')), 'units.' + edUnit.u + '.' + $(this).data('r'), n > 0 ? n : 0); });
         $r.on('click', '#rd-calc', calc);
         $r.on('click', '.rd-pp span', function () {
-            if ($(this).data('v') === 'prof') { view = 'prof'; edUnit = null; render(); return; }
             selP = String($(this).data('p')); edUnit = null; render();
         });
         $r.on('click', '#rd-done', function () { view = 'main'; edUnit = null; delAsk = null; if (phase === 'preview' && plan) { if (needGroups().some(function (g) { return !member[g]; })) loadAll(); else recalc(); } else render(); });

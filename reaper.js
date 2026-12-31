@@ -819,12 +819,46 @@ window.Reaper.Main = (function (Library, Translation) {
     // „Gelbe sonst normal farmen“ ist egal, wenn Gelb ohnehin mit B läuft
     let syncLoss = () => {
       let y = $root.find('.optionLossesYellowB').prop('checked');
-      $root.find('.optionLosses').prop('disabled', y).closest('.opt').toggleClass('off', !!y);
+      $root.find('.optionLosses').prop('disabled', y).closest('.wd-chip').toggleClass('off', !!y);
     };
-    $root.on('change', '.optionLossesYellowB', syncLoss);
+    $root.on('change', '.wd-chip input', function () {
+      $(this).closest('.wd-chip').toggleClass('on', this.checked);
+      syncLoss();
+      sums();
+    });
+
+    // [Maltox] Abschnitte einklappen – Zustand je Gerät merken, eingeklappt zeigt der Kopf eine Kurzinfo
+    let closed = {};
+    try { closed = JSON.parse(localStorage.getItem('reaper_closed')) || {}; } catch (e) {}
+    let sums = () => {
+      let zones = $root.find('.rp-zone').map((i, el) => {
+        let v = (c) => String($(el).find(c).val() ?? '').trim();
+        return v('.zMax') === '' ? null : `${v('.zMin') || 0}–${v('.zMax')}`;
+      }).get();
+      let on = (sec) => $root.find(`section[data-sec="${sec}"] .wd-chip.on`).length;
+      let t = {
+        general: $root.find('.optionGroup option:selected').text(),
+        zones: zones.length ? zones.join(' · ') + ' Felder' : 'keine',
+        tpl: on('tpl') + ' aktiv',
+        loss: [
+          $root.find('.optionLossesYellowB').prop('checked') ? 'Gelb B' : $root.find('.optionLosses').prop('checked') ? 'Gelb normal' : '',
+          $root.find('.optionLossesRedB').prop('checked') ? 'Rot B' : '',
+        ].filter(Boolean).join(' · ') || 'auslassen',
+      };
+      $root.find('section[data-sec]').each((i, el) => $(el).find('.rp-sum').text(t[$(el).data('sec')] || ''));
+    };
+    $root.find('section[data-sec]').each((i, el) => $(el).toggleClass('closed', !!closed[$(el).data('sec')]));
+    $root.on('click', 'section[data-sec] > h2', function () {
+      let $s = $(this).closest('section').toggleClass('closed');
+      closed[$s.data('sec')] = $s.hasClass('closed');
+      try { localStorage.setItem('reaper_closed', JSON.stringify(closed)); } catch (e) {}
+    });
+    $root.on('input change', 'input, select', sums);
+    $root.on('click', '.rp-add, .rp-x', () => setTimeout(sums, 0));
 
     renumber();
     syncLoss();
+    sums();
   };
 
   const bindEventHandlers = function () {
@@ -957,9 +991,9 @@ window.Reaper.Main = (function (Library, Translation) {
 
         // [Maltox] Einstellungsfenster im Aufbau der Sentinel-Seiten (wie Raider)
         let opt = (cls, on, label, hint = '', dot = '') => `
-          <label class="opt">
-            <span class="t">${dot ? `<i class="rp-cdot rp-cdot-${dot}"></i>` : ''}${label}${hint ? `<div>${hint}</div>` : ''}</span>
-            <input type="checkbox" class="sw ${cls}" ${on ? 'checked' : ''}>
+          <label class="wd-chip${on ? ' on' : ''}">
+            <input type="checkbox" class="${cls}" ${on ? 'checked' : ''}>
+            <b>${dot ? `<i class="rp-cdot rp-cdot-${dot}"></i>` : ''}${label}</b>${hint ? `<span>${hint}</span>` : ''}
           </label>`;
         let num = (cls, val, ph = '') =>
           `<input type="text" inputmode="decimal" autocomplete="off" class="n ${cls}" value="${val ?? ''}" placeholder="${ph}">`;
@@ -1029,6 +1063,26 @@ window.Reaper.Main = (function (Library, Translation) {
           .fgx .btn.ghost{background:rgba(0,0,0,.3);color:var(--ink);border:1px solid var(--line-2);box-shadow:none;}
           .fgx .btn.sm{padding:5px 10px;min-height:30px;font-size:13px;}
           .fgx .optionButton{display:block;width:100%;min-height:46px;font-size:15px;margin-top:16px;letter-spacing:.02em;}
+          .fgx section > h2{cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;}
+          .fgx section > h2::after{content:"▾";margin-left:auto;font:14px Inter,sans-serif;color:var(--gold);transition:transform .15s;}
+          .fgx section.closed > h2::after{transform:rotate(-90deg);}
+          .fgx section.closed > .rp-sec{display:none;}
+          .fgx section.closed{margin-bottom:-4px;}
+          .fgx .rp-sum{display:none;font:500 12.5px Inter,sans-serif;font-style:normal;color:var(--gold-hi);letter-spacing:0;margin-left:auto;}
+          .fgx section.closed .rp-sum{display:inline;}
+          .fgx section.closed > h2 small{display:none;}
+          .fgx section.closed > h2::after{margin-left:8px;}
+          .fgx .wd-chips{display:flex;flex-wrap:wrap;gap:8px;}
+          .fgx .wd-chip{flex:1 1 210px;cursor:pointer;user-select:none;border:1px solid rgba(247,241,231,.16);background:rgba(0,0,0,.28);color:var(--muted);
+            border-radius:10px;padding:8px 11px;font-size:12px;line-height:1.35;transition:border-color .15s,background .15s,color .15s,box-shadow .15s;}
+          .fgx .wd-chip:hover{border-color:var(--gold);color:var(--ink);}
+          .fgx .wd-chip b{display:block;font-size:14px;font-weight:600;color:var(--ink);margin-bottom:2px;}
+          .fgx .wd-chip.on{color:var(--ink);border-color:var(--gold);background:linear-gradient(90deg,rgba(217,164,65,.26),rgba(217,164,65,.07));
+            box-shadow:inset 0 0 0 1px rgba(255,212,122,.1),0 0 14px -6px rgba(217,164,65,.6);}
+          .fgx .wd-chip.on b{color:var(--gold-hi);}
+          .fgx .wd-chip input{position:absolute;opacity:0;pointer-events:none;width:0;height:0;}
+          .fgx .wd-chip.off{opacity:.4;cursor:default;border-color:rgba(247,241,231,.1);}
+          .fgx .wd-chip.off:hover{color:var(--muted);}
           .fgx .opt{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--rule);cursor:pointer;}
           .fgx .opt:first-child{padding-top:0;} .fgx .opt:last-child{border-bottom:0;padding-bottom:0;}
           .fgx .opt .t{font-size:14px;} .fgx .opt .t div{font-size:12px;color:var(--muted);margin-top:2px;}
@@ -1057,34 +1111,42 @@ window.Reaper.Main = (function (Library, Translation) {
             ${checkboxError || templateError
               ? `<div class="info_box" style="line-height:15px;font-size:10px;text-align:left;margin-top:12px;"><p style="margin:0 5px;">${t.options.warning}<br><img src="${t.options.filterImage}" style="width:100%;"></p></div>`
               : ``}
-            <section>
-              <h2>Allgemein</h2>
+            <section data-sec="general">
+              <h2>Allgemein<em class="rp-sum"></em></h2>
+              <div class="rp-sec">
               <div class="card">
                 <span class="lbl">Dorfgruppe</span>
                 ${groupSelect}
                 ${templatesHtml ? `<span class="lbl">Farmvorlagen</span>${templatesHtml}` : ''}
               </div>
+              </div>
             </section>
-            <section>
-              <h2>Bereiche <small>Abstand = Minuten zwischen zwei Angriffen aufs selbe Dorf</small></h2>
+            <section data-sec="zones">
+              <h2>Bereiche <small>Abstand = Minuten zwischen zwei Angriffen aufs selbe Dorf</small><em class="rp-sum"></em></h2>
+              <div class="rp-sec">
               <div class="rp-zones">${options.zones.map(zoneRow).join('')}</div>
               <button type="button" class="btn sm ghost rp-add">+ Bereich</button>
+              </div>
             </section>
-            <section>
-              <h2>Vorlagen</h2>
-              <div class="card">
+            <section data-sec="tpl">
+              <h2>Vorlagen<em class="rp-sum"></em></h2>
+              <div class="rp-sec">
+              <div class="card wd-chips">
                 ${opt('optionUseC', options.optionUseC, 'Vorlage C nutzen', 'Wo ein Späherbericht da ist: genau die Truppen für die gespähte Beute')}
                 ${opt('optionMaxloot', options.optionMaxloot, 'Vorlage B bei voller Beute', 'Letzter Angriff hat alles mitgenommen')}
                 ${opt('optionBigLoot', options.optionBigLoot, 'Vorlage B bei viel Beute', 'Laut Späherbericht mehr als das 1,5-Fache der Tragkraft von A')}
                 ${game_data.market == 'nl' ? opt('optionNewbarbs', options.optionNewbarbs, t.options.newbarbs) : ''}
               </div>
+              </div>
             </section>
-            <section>
-              <h2>Verluste</h2>
-              <div class="card">
+            <section data-sec="loss">
+              <h2>Verluste<em class="rp-sum"></em></h2>
+              <div class="rp-sec">
+              <div class="card wd-chips">
                 ${opt('optionLossesYellowB', options.optionLossesYellowB, 'Gelber Bericht → Vorlage B', 'Teilverluste: mit B statt A/C angreifen', 'yellow')}
                 ${opt('optionLosses', options.optionLosses, 'Gelbe sonst normal farmen', 'Ohne B: nicht aussortieren, sondern mit A/C', 'yellow')}
                 ${opt('optionLossesRedB', options.optionLossesRedB, 'Roter Bericht → Vorlage B', 'Alles verloren: mit B angreifen. Aus = rote Dörfer auslassen', 'red')}
+              </div>
               </div>
             </section>
             <input type="button" class="btn optionButton" value="Farms planen">

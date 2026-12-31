@@ -205,8 +205,11 @@
         const cb = last && last.querySelector('input[type="checkbox"]');   // Haken des Dorfs steht in der letzten Spalte
         if (!cb) continue;
         const link = tr.querySelector('a[href*="info_village"], a[href*="village="]');
-        let vid = (cb.value && /^\d+$/.test(cb.value) && cb.value) || (cb.name.match(/\d+/) || [""])[0] ||
-          (tr.getAttribute("data-id") || "") || (link && (link.href.match(/[?&](?:id|village)=(\d+)/) || [])[1]) || "";
+        // Dorf-ID: Haken (data-village-id), Zeilen-ID (call_village_123), Feldname call[123][…], Dorf-Link (…&id=123).
+        // Achtung: Im Dorf-Link steht vorn village=<aktuelles Dorf> – das ist NICHT das Dorf der Zeile.
+        const fld = tr.querySelector('input[name^="call["]');
+        let vid = cb.getAttribute("data-village-id") || ((tr.id || "").match(/(\d+)$/) || [])[1] ||
+          (fld && (fld.name.match(/^call\[(\d+)\]/) || [])[1]) || (link && (link.href.match(/[?&]id=(\d+)/) || [])[1]) || "";
         if (!vid) vid = "r" + vill.length;
         const v = { vid: String(vid), units: {}, cells: {}, cb, row: tr, name: (link ? link.textContent : tds[0].textContent).trim().split("\n")[0].slice(0, 30) };
         // Einheiten-Spalten stehen direkt vor der Haken-Spalte (von rechts zählen – Kopf und Zeilen können vorn
@@ -217,7 +220,8 @@
           const u = order[k], td = tds[ci - order.length + k];
           if (!td) continue;
           const inp = td.querySelector("input");
-          const a = inp ? (parseInt(inp.getAttribute("data-all-count") || inp.getAttribute("data-count") || inp.getAttribute("max") || "", 10)) : NaN;
+          const a = parseInt(td.getAttribute("data-count") ||
+            (inp ? inp.getAttribute("data-all-count") || inp.getAttribute("data-count") || inp.getAttribute("max") : "") || "", 10);
           v.units[u] = isNaN(a) ? num(td.textContent) : a;
           v.cells[u] = td;
         }

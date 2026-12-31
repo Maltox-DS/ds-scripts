@@ -187,6 +187,8 @@
   }
   const num = (t) => { const m = String(t).replace(/\./g, "").match(/\d+/); return m ? parseInt(m[0], 10) : 0; };
 
+  let HEAD_CB = {};    // Haken über den Einheiten-Spalten (welche Einheiten mitgeschickt werden)
+
   function readVillages() {
     // Massen-Unterstützung: je Dorf eine Zeile mit den verfügbaren Truppen als Zahl und einem Haken am Ende.
     // Erst mit gesetztem Haken werden die Zahlen zu Eingabefeldern.
@@ -221,7 +223,11 @@
         }
         vill.push(v);
       }
-      if (vill.length) break;
+      if (vill.length) {
+        HEAD_CB = {};
+        [...head.cells].forEach((c) => { const u = unitOfHeader(c); const hc = c.querySelector('input[type="checkbox"]'); if (u && hc) HEAD_CB[u] = hc; });
+        break;
+      }
     }
     if (vill.length) return vill;
     // ältere Ansicht: Felder call[dorf][einheit] direkt vorhanden
@@ -396,8 +402,11 @@
       if (again && again.id === cur.id && again.alloc) cur = again; else ls.set(KEY, cur);
     }
     const mine = cur.alloc[ti] || {};
+    const used = new Set();
+    Object.values(mine).forEach((a) => Object.keys(a).forEach((u) => { if (u !== "_p" && a[u] > 0) used.add(u); }));
     const tick = () => {
-      // 1) Haken setzen bzw. entfernen
+      // 1) Oben genau die Einheiten anhaken, die verschickt werden; 2) Haken je Dorf setzen bzw. entfernen
+      for (const [u, hc] of Object.entries(HEAD_CB)) setChecked(hc, used.has(u));
       for (const v of vill) setChecked(v.cb, !!(mine[v.vid] && mine[v.vid]._p));
     };
     const apply = () => {
@@ -408,7 +417,8 @@
         if (!a._p) continue;
         for (const [u, td] of Object.entries(v.cells)) {
           const inp = td.querySelector('input:not([type="checkbox"])');
-          if (inp) setVal(inp, a[u] || 0); else if (a[u]) miss++;
+          // nie mehr eintragen, als das Dorf hat (gesperrte Felder = keine Truppen dieser Art)
+          if (inp) setVal(inp, inp.disabled ? 0 : Math.min(a[u] || 0, v.units[u] || 0)); else if (a[u]) miss++;
         }
         pk += a._p; nv++; spy += a.spy || 0;
       }

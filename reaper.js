@@ -644,7 +644,27 @@ window.Reaper.Main = (function (Library, Translation) {
           this.status = 'Einstellungen: lokal (Sentinel-Schlüssel veraltet)';
           return;
         }
-        if (!j || !j.ok) {
+        if (!j) {
+          // Antwort blockiert oder keine: prüfen, ob Sentinel selbst erreichbar ist (die Angriffs-Adresse, die Reaper ohnehin nutzt)
+          let base = null;
+          try { base = localStorage.getItem('sentinel_fg_url'); } catch (e) {}
+          const probe = base
+            ? Promise.race([
+                fetch(base, { cache: 'no-store' }).then((r) => r.status).catch(() => 0),
+                new Promise((res) => setTimeout(() => res(0), 3000)),
+              ])
+            : Promise.resolve(0);
+          return probe.then((st) => {
+            if (st >= 200 && st < 500) {
+              this.stamp = 'Sentinel ohne Reaper-Abgleich · lokal';
+              this.status = 'Einstellungen: lokal (Sentinel erreichbar, kennt die Reaper-Einstellungen aber noch nicht)';
+            } else {
+              this.stamp = 'keine Verbindung · lokal';
+              this.status = 'Einstellungen: lokal (Sentinel nicht erreichbar)';
+            }
+          });
+        }
+        if (!j.ok) {
           this.stamp = 'keine Verbindung · lokal';
           this.status = 'Einstellungen: lokal (Sentinel nicht erreichbar)';
           return;

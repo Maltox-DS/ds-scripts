@@ -120,17 +120,19 @@
         ${types.length ? "Paket: " + types.map(fmtPkg).map(esc).join(" <i>oder</i> ") : "<span style='color:#b00'>Paketgröße nicht gefunden („1 Paket = …“)</span>"}<br>
         <label>Pakete schicken: <input type="number" min="1" class="sdh-n" placeholder="so viele wie möglich" style="width:150px"></label>
         <button type="button" class="btn sdh-go">Massen-UT öffnen (${rows.length})</button>
+        <label style="margin-left:8px" title="Zum Ausprobieren: jedes Paket ist nur 1 Speer, 1 Schwert, 1 Späher"><input type="checkbox" class="sdh-test"> Test (1 Speer · 1 Schwert · 1 Späher)</label>
         <span style="margin-left:8px">Gruppe <input class="sdh-g" value="${esc(groupName())}" style="width:60px">
         ${gid ? "" : "<small>(Gruppe wird auf der ersten Massen-UT erkannt)</small>"}</span>
         <div class="sdh-msg" style="margin-top:4px;font-size:12px"></div>`);
       table.parentElement.insertBefore(b, table);
       b.querySelector(".sdh-g").onchange = (e) => { ls.set(KGN, e.target.value.trim() || "SD"); ls.set(KG, null); };
       b.querySelector(".sdh-go").onclick = () => {
-        if (!types.length) { b.querySelector(".sdh-msg").textContent = "Ohne Paketgröße kann ich nichts verteilen."; return; }
+        const test = b.querySelector(".sdh-test").checked;
+        if (!types.length && !test) { b.querySelector(".sdh-msg").textContent = "Ohne Paketgröße kann ich nichts verteilen."; return; }
         const n = parseInt(b.querySelector(".sdh-n").value, 10);
         let prev = null, vil = null;
         try { const gd = window.top.game_data || window.game_data; prev = gd && gd.group_id != null ? String(gd.group_id) : null; vil = gd && gd.village ? String(gd.village.id) : null; } catch (e) {}
-        const plan = { id: Date.now().toString(36), ts: Date.now(), want: n > 0 ? n : null, types, prevGroup: prev, village: vil,
+        const plan = { id: Date.now().toString(36), ts: Date.now(), want: n > 0 ? n : null, types: test ? [{ spear: 1, sword: 1, spy: 1 }] : types, test, prevGroup: prev, village: vil,
                        targets: rows.map((r) => ({ id: r.id, open: r.open, dorf: r.dorf })), alloc: null };
         ls.set(KEY, plan);
         let g = ls.get(KG, null);
@@ -374,7 +376,7 @@
       return;
     }
     const tgt = plan.targets[ti];
-    banner.insertAdjacentHTML("beforeend", `· Ziel <b>ID ${esc(tgt.id)}</b> ${esc(tgt.dorf)} (${tgt.open} offen)`);
+    banner.insertAdjacentHTML("beforeend", `${plan.test ? '<b style="color:#b00">TEST</b> ' : ""}· Ziel <b>ID ${esc(tgt.id)}</b> ${esc(tgt.dorf)} (${tgt.open} offen)`);
     const gc = groupCheck(banner);
     if (gc !== "redirect") markLoaded(plan, ti, banner);
     if (gc !== true) return;

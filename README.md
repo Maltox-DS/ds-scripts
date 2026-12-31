@@ -34,7 +34,7 @@ Stammesdeff aus dem Stammesforum verschicken (SD-Thread mit Tabelle „ID · Dor
 
 - **Im Forum** erscheint über der Tabelle der Warden-Kasten:
   - **Pakete:** Dual (100 Speer · 100 Schwert · 5 Späher), Flex (100 Speer · 25 SKav · 5 Späher) oder beides – dann erst Dual, Rest als Flex.
-  - **Anzahl:** leer = so viele wie möglich.
+  - **Anzahl:** leer = Max; in Klammern steht, wie viele Pakete mit deinen Truppen (Gruppen, Reserve, Paketart) möglich sind.
   - **Reserve je Dorf:** Speer, Schwert, SKav, Späher, die in jedem Dorf stehen bleiben.
   - **Gruppen:** keine gewählt = alle Dörfer, eine oder mehrere wählbar.
 - **Anteilig verteilt:** Wer doppelt so viel offen hat, bekommt doppelt so viele Pakete. Jedes Dorf schickt anteilig in jedes Ziel.

@@ -216,7 +216,7 @@
             <span class="wd-chip" data-k="flex"><b>Flex</b>${esc(pkgText(kinds.flex))}</span>
             <span class="wd-hint">beides: erst Dual, Rest als Flex · Späher optional</span></div></div>
          <div class="wd-row"><span class="wd-lbl">Anzahl</span><div class="wd-chips">
-            <input type="number" min="1" class="wd-in wide wd-n" placeholder="so viele wie möglich"><span class="wd-hint">anteilig nach „offen“ verteilt</span></div></div>
+            <input type="number" min="1" class="wd-in wide wd-n" placeholder="Max (…)"><span class="wd-hint wd-maxhint">anteilig nach „offen“ verteilt · leer = Max</span></div></div>
          <div class="wd-row"><span class="wd-lbl">Reserve je Dorf</span><div class="wd-res">
             ${RES_UNITS.map((u) => `<label>${NAME[u]} <input type="number" min="0" class="wd-in wd-r" data-u="${u}" value="${esc(c.res[u] || "")}" placeholder="0"></label>`).join("")}</div></div>
          <div class="wd-row"><span class="wd-lbl">Gruppen</span><div class="wd-chips wd-groups"></div></div>
@@ -233,14 +233,14 @@
         ch.onclick = () => {
           const k = ch.dataset.k, now = cfg();
           if (now[k] && !now[k === "dual" ? "flex" : "dual"]) return;       // mindestens eine Art bleibt an
-          save({ [k]: !now[k] }); ch.classList.toggle("on", !now[k]);
+          save({ [k]: !now[k] }); ch.classList.toggle("on", !now[k]); updMax();
         };
       });
       b.querySelectorAll(".wd-r").forEach((inp) => { inp.onchange = () => {
-        const res = Object.assign({}, cfg().res); res[inp.dataset.u] = Math.max(0, parseInt(inp.value, 10) || 0); save({ res }); }; });
+        const res = Object.assign({}, cfg().res); res[inp.dataset.u] = Math.max(0, parseInt(inp.value, 10) || 0); save({ res }); updMax(); }; });
       const tcb = b.querySelector(".wd-test-cb");
       tcb.checked = !!c.test;
-      tcb.onchange = () => save({ test: tcb.checked });
+      tcb.onchange = () => { save({ test: tcb.checked }); updMax(); };
       // Gruppen-Chips
       const gbox = b.querySelector(".wd-groups");
       const drawGroups = () => {
@@ -250,7 +250,7 @@
           + `<span class="wd-hint">${sel.size ? "nur Dörfer aus diesen Gruppen" : "keine gewählt = alle Dörfer"}</span>`;
         gbox.querySelectorAll("[data-g]").forEach((ch) => { ch.onclick = () => {
           const s2 = new Set(cfg().groups.map(String)); s2.has(ch.dataset.g) ? s2.delete(ch.dataset.g) : s2.add(ch.dataset.g);
-          save({ groups: [...s2] }); drawGroups(); }; });
+          save({ groups: [...s2] }); drawGroups(); updMax(); }; });
         gbox.querySelector(".wd-gl").onclick = async () => {
           try {
             const u = new URL(rows[0].href, location.href); u.searchParams.set("group", "0");
@@ -259,7 +259,43 @@
           } catch (e) { msg.innerHTML = `<span class="err">Gruppen konnten nicht geladen werden.</span>`; }
         };
       };
+      // Max: Truppen der gewählten Gruppen einmal von der Massen-Unterstützung lesen (je Gruppe ein Abruf, mit Abstand,
+      // im Speicher gemerkt) und daraus die möglichen Pakete rechnen – Änderungen an Paketen/Reserve rechnen nur neu
+      const troops = {};       // Gruppen-ID -> Dörfer
+      let busy = Promise.resolve();
+      const nIn = b.querySelector(".wd-n");
+      const loadGroup = (g) => {
+        if (troops[g]) return Promise.resolve(troops[g]);
+        busy = busy.then(async () => {
+          if (troops[g]) return;
+          const u = new URL(rows[0].href, location.href); u.searchParams.set("group", g);
+          const d = await fetchDoc(u.toString());
+          learnGroups(d);
+          troops[g] = readVillages(d).map((v) => ({ vid: v.vid, units: v.units }));
+          await sleep(OPEN_GAP);
+        });
+        return busy.then(() => troops[g]);
+      };
+      let seqNo = 0;
+      async function updMax() {
+        const my = ++seqNo, now = cfg();
+        nIn.placeholder = "Max (…)";
+        try {
+          const gs = now.groups.length ? now.groups.map(String) : ["0"];
+          const byVid = {};
+          for (const g of gs) for (const v of await loadGroup(g)) byVid[v.vid] = v;
+          if (my !== seqNo) return;
+          const set = now.test ? TEST : kinds;
+          const types = [now.dual && set.dual, now.flex && set.flex].filter(Boolean);
+          const cap = Object.values(byVid).reduce((s, v) => s + packagesOf(v, types, now.res).res.reduce((a, r) => a + r.n, 0), 0);
+          const max = Math.min(cap, total);
+          nIn.placeholder = `Max (${fmt(max)})`;
+          nIn.title = `${fmt(cap)} Pakete möglich aus ${Object.keys(byVid).length} Dörfern${cap > total ? `, ${fmt(total)} offen` : ""}`;
+          if (!gbox.querySelector("[data-g]")) drawGroups();       // Gruppenliste kam mit dem ersten Abruf
+        } catch (e) { if (my === seqNo) nIn.placeholder = "Max"; }
+      }
       drawGroups();
+      updMax();
 
       go.onclick = async () => {
         const now = cfg();
@@ -280,10 +316,7 @@
             const ids = new Set();
             for (const [k, g] of groups.entries()) {
               msg.textContent = `Lese Gruppe ${k + 1} von ${groups.length} …`;
-              const u = new URL(rows[0].href, location.href); u.searchParams.set("group", g);
-              const d = await fetchDoc(u.toString());
-              d.querySelectorAll("[data-village-id]").forEach((e) => ids.add(String(e.getAttribute("data-village-id"))));
-              await sleep(OPEN_GAP);
+              (await loadGroup(g)).forEach((v) => ids.add(String(v.vid)));     // schon gelesen? dann ohne neuen Abruf
             }
             plan.allowed = [...ids];
           } catch (e) { msg.innerHTML = `<span class="err">Gruppen konnten nicht gelesen werden.</span>`; go.disabled = false; return; }
@@ -321,11 +354,12 @@
 
   let HEAD_CB = {};    // Haken über den Einheiten-Spalten (welche Einheiten mitgeschickt werden)
 
-  function readVillages() {
+  function readVillages(doc) {
+    doc = doc || document;
     // Massen-Unterstützung: je Dorf eine Zeile mit den verfügbaren Truppen als Zahl und einem Haken am Ende.
     // Erst mit gesetztem Haken werden die Zahlen zu Eingabefeldern.
     const vill = [];
-    for (const tb of document.querySelectorAll("table")) {
+    for (const tb of doc.querySelectorAll("table")) {
       const trs = [...tb.rows];                              // nur eigene Zeilen, keine aus verschachtelten Tabellen
       const head = trs.find((tr) => [...tr.cells].filter((c) => unitOfHeader(c)).length >= 3);
       if (!head) continue;
@@ -359,7 +393,7 @@
         }
         vill.push(v);
       }
-      if (vill.length) {
+      if (vill.length && doc === document) {
         HEAD_CB = {};
         [...head.cells].forEach((c) => { const u = unitOfHeader(c); const hc = c.querySelector('input[type="checkbox"]'); if (u && hc) HEAD_CB[u] = hc; });
         break;
@@ -368,7 +402,7 @@
     if (vill.length) return vill;
     // ältere Ansicht: Felder call[dorf][einheit] direkt vorhanden
     const byVid = {};
-    for (const inp of document.querySelectorAll('input[name^="call["]')) {
+    for (const inp of doc.querySelectorAll('input[name^="call["]')) {
       const m = inp.name.match(/^call\[(\d+)\]\[([a-z_]+)\]$/);
       if (!m) continue;
       const [, vid, unit] = m;

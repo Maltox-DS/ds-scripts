@@ -203,7 +203,7 @@
         let vid = (cb.value && /^\d+$/.test(cb.value) && cb.value) || (cb.name.match(/\d+/) || [""])[0] ||
           (tr.getAttribute("data-id") || "") || (link && (link.href.match(/[?&](?:id|village)=(\d+)/) || [])[1]) || "";
         if (!vid) vid = "r" + vill.length;
-        const v = { vid: String(vid), units: {}, cells: {}, cb, row: tr };
+        const v = { vid: String(vid), units: {}, cells: {}, cb, row: tr, name: (link ? link.textContent : tds[0].textContent).trim().split("\n")[0].slice(0, 30) };
         for (const [k, u] of Object.entries(cols)) {
           const td = tds[k];
           if (!td) continue;
@@ -414,6 +414,10 @@
     }, 900);
     function finish() {
       const r = apply();
+      // Diagnose: was wurde gelesen?
+      const units = [...new Set(vill.flatMap((v) => Object.keys(v.cells)))];
+      const mineV = Object.keys(mine).filter((k) => mine[k]._p);
+      banner.insertAdjacentHTML("beforeend", `<div style="font-size:11px;color:#6b5420">Gelesen: ${vill.length} Dörfer, ${vill.filter((v) => v.cb).length} Haken, Einheiten: ${esc(units.join(", ") || "keine")} · für dieses Ziel: ${mineV.length} Dörfer${mineV.length ? " (" + esc(mineV.map((k) => (vill.find((v) => v.vid === k) || {}).name || k).join(", ")) + ")" : ""} · Paket: ${esc(cur.types.map(fmtPkg).join(" oder "))}</div>`);
       if (r.miss) banner.insertAdjacentHTML("beforeend", `<div style="color:#b00">Bei ${r.miss} Einheiten fehlte das Eingabefeld nach dem Haken – bitte Screenshot an Maltox.</div>`);
       const sum = cur.shares ? cur.shares.reduce((s, x) => s + x, 0) : 0;
       banner.insertAdjacentHTML("beforeend", r.pk

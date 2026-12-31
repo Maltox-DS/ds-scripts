@@ -630,8 +630,20 @@ window.Reaper.Main = (function (Library, Translation) {
       this.stamp = '';
       if (!url) { this.status = ''; return Promise.resolve(); }
       const timeout = new Promise((res) => setTimeout(() => res(null), 3000));
-      const ask = fetch(url, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      const ask = fetch(url, { cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : { _status: r.status }))
+        .catch(() => null);
       return Promise.race([ask, timeout]).then((j) => {
+        if (j && j._status === 404) {
+          this.stamp = 'Sentinel ohne Reaper-Abgleich · lokal';
+          this.status = 'Einstellungen: lokal (Sentinel kennt die Reaper-Einstellungen noch nicht)';
+          return;
+        }
+        if (j && j._status === 403) {
+          this.stamp = 'Sentinel-Schlüssel veraltet · lokal';
+          this.status = 'Einstellungen: lokal (Sentinel-Schlüssel veraltet)';
+          return;
+        }
         if (!j || !j.ok) {
           this.stamp = 'keine Verbindung · lokal';
           this.status = 'Einstellungen: lokal (Sentinel nicht erreichbar)';
@@ -983,7 +995,7 @@ window.Reaper.Main = (function (Library, Translation) {
               })
               .get()
               .join('');
-            templatesHtml += `<div class="row rp-tpl"><span class="prio">${m[1].toUpperCase()}</span>${units || '<span class="muted">leer</span>'}</div>`;
+            templatesHtml += `<div class="rp-row rp-tpl"><span class="rp-prio">${m[1].toUpperCase()}</span>${units || '<span class="rp-muted">leer</span>'}</div>`;
           });
         } catch (e) {
           templatesHtml = '';
@@ -996,18 +1008,18 @@ window.Reaper.Main = (function (Library, Translation) {
             <b>${dot ? `<i class="rp-cdot rp-cdot-${dot}"></i>` : ''}${label}</b>${hint ? `<span>${hint}</span>` : ''}
           </label>`;
         let num = (cls, val, ph = '') =>
-          `<input type="text" inputmode="decimal" autocomplete="off" class="n ${cls}" value="${val ?? ''}" placeholder="${ph}">`;
+          `<input type="text" inputmode="decimal" autocomplete="off" class="rp-n ${cls}" value="${val ?? ''}" placeholder="${ph}">`;
         let zoneRow = (z) => `
-          <div class="card rp-zone">
-            <div class="row">
-              <span class="prio rp-zn"></span>
+          <div class="rp-card rp-zone">
+            <div class="rp-row">
+              <span class="rp-prio rp-zn"></span>
               <span class="rp-zt">Felder</span>
-              ${num('zMin', z.min ?? 0, '0')}<span class="muted">–</span>${num('zMax', z.max ?? '', 'bis')}
-              <button type="button" class="icon rp-x" title="Bereich löschen">✕</button>
+              ${num('zMin', z.min ?? 0, '0')}<span class="rp-muted">–</span>${num('zMax', z.max ?? '', 'bis')}
+              <button type="button" class="rp-icon rp-x" title="Bereich löschen">✕</button>
             </div>
             <div class="rp-zg">
-              <label><span class="lbl">Abstand</span><span class="row">${num('zTime', z.time ?? '', '0')}<span class="muted">min</span></span></label>
-              <label><span class="lbl">bei voller Beute</span><span class="row">${num('zFull', z.timeFull ?? '', '–')}<span class="muted">min</span></span></label>
+              <label><span class="rp-lbl">Abstand</span><span class="rp-row">${num('zTime', z.time ?? '', '0')}<span class="rp-muted">min</span></span></label>
+              <label><span class="rp-lbl">bei voller Beute</span><span class="rp-row">${num('zFull', z.timeFull ?? '', '–')}<span class="rp-muted">min</span></span></label>
             </div>
           </div>`;
         window.Reaper._zoneRow = zoneRow;
@@ -1027,37 +1039,40 @@ window.Reaper.Main = (function (Library, Translation) {
             --frame:linear-gradient(145deg,#FFD47A,rgba(168,117,55,.3) 38%,rgba(73,50,31,.35) 62%,#D9A441);
             font:15px/1.4 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;color:var(--ink);text-align:left;}
           .fgx *{box-sizing:border-box;}
+          .fgx div,.fgx span,.fgx label,.fgx section{opacity:1;}
+          .fgx .rp-row,.fgx .rp-zg,.fgx .rp-zg label{background:none!important;border:0;}
           .fgx a{color:var(--brass);text-decoration:none;}
-          .fgx .brand{display:flex;align-items:center;gap:10px;padding:0 2px 4px;}
-          .fgx .brand h1{margin:0;font:700 22px/1.1 Cinzel,"Times New Roman",serif;letter-spacing:.06em;
+          .fgx .rp-brand{display:flex;align-items:center;gap:10px;padding:0 2px 4px;}
+          .fgx .rp-brand h1{margin:0;font:700 22px/1.1 Cinzel,"Times New Roman",serif;letter-spacing:.06em;
             background:linear-gradient(180deg,var(--gold-hi),var(--gold) 55%,var(--bronze));-webkit-background-clip:text;background-clip:text;color:transparent;}
-          .fgx .brand .rp-ic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-size:19px;color:var(--gold-hi);flex:none;
+          .fgx .rp-brand .rp-ic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-size:19px;color:var(--gold-hi);flex:none;
             border:1px solid var(--line-2);background:radial-gradient(circle at 35% 30%,rgba(217,164,65,.3),rgba(73,50,31,.35) 70%);}
-          .fgx .stamp{margin-left:auto;font-size:12.5px;color:var(--muted);text-align:right;line-height:1.35;}
-          .fgx .live{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-right:6px;vertical-align:middle;box-shadow:0 0 8px var(--ok);}
-          .fgx .live.off{background:var(--bad);box-shadow:0 0 8px var(--bad);}
+          .fgx .rp-stamp{margin-left:auto;font-size:12.5px;color:var(--muted);text-align:right;line-height:1.35;}
+          .fgx .rp-live{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-right:6px;vertical-align:middle;box-shadow:0 0 8px var(--ok);}
+          .fgx .rp-live.off{background:var(--bad);box-shadow:0 0 8px var(--bad);}
+          .fgx .rp-live.warn{background:var(--gold);box-shadow:0 0 8px var(--gold);}
           .fgx section{margin-top:18px;}
           .fgx section > h2{font:600 17px Cinzel,"Times New Roman",serif;letter-spacing:.03em;color:var(--ink);margin:0 2px 10px;display:flex;align-items:center;gap:9px;flex-wrap:wrap;
             background:none;border:0;padding:0;}
           .fgx section > h2 small{font:500 13px Inter,sans-serif;color:var(--muted);letter-spacing:0;}
-          .fgx .card{position:relative;isolation:isolate;background:linear-gradient(170deg,var(--paper-2),var(--paper));border:0;border-radius:14px;padding:13px 14px;margin-bottom:10px;
+          .fgx .rp-card{position:relative;isolation:isolate;background:linear-gradient(170deg,var(--paper-2),var(--paper));border:0;border-radius:14px;padding:13px 14px;margin-bottom:10px;
             box-shadow:0 10px 22px -16px rgba(0,0,0,.9);}
-          .fgx .card::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;background:var(--frame);pointer-events:none;z-index:3;opacity:.75;
+          .fgx .rp-card::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;background:var(--frame);pointer-events:none;z-index:3;opacity:.75;
             -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;}
-          .fgx .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
-          .fgx .lbl{display:block;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--gold);margin:12px 0 6px;}
-          .fgx .card > .lbl:first-child{margin-top:0;}
-          .fgx .muted{color:var(--muted);font-size:12px;}
-          .fgx input.n,.fgx select{font:15px Inter,sans-serif;background:rgba(0,0,0,.35);color:var(--ink);border:1px solid var(--line-2);
+          .fgx .rp-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+          .fgx .rp-lbl{display:block;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--gold);margin:12px 0 6px;}
+          .fgx .rp-card > .rp-lbl:first-child{margin-top:0;}
+          .fgx .rp-muted{color:var(--muted);font-size:12px;}
+          .fgx input.rp-n,.fgx select{font:15px Inter,sans-serif;background:rgba(0,0,0,.35);color:var(--ink);border:1px solid var(--line-2);
             border-radius:9px;padding:6px 9px;min-height:36px;margin:0;}
-          .fgx input.n{width:64px;text-align:right;}
-          .fgx input.n::placeholder{color:rgba(184,170,150,.45);}
+          .fgx input.rp-n{width:64px;text-align:right;}
+          .fgx input.rp-n::placeholder{color:rgba(184,170,150,.45);}
           .fgx select{width:100%;}
-          .fgx input.n:focus,.fgx select:focus{outline:none;border-color:var(--gold);box-shadow:0 0 0 3px rgba(217,164,65,.15);}
-          .fgx .prio{font:700 12px Cinzel,serif;color:var(--gold-hi);border-radius:9px;min-width:26px;height:26px;padding:0 7px;display:inline-grid;place-items:center;
+          .fgx input.rp-n:focus,.fgx select:focus{outline:none;border-color:var(--gold);box-shadow:0 0 0 3px rgba(217,164,65,.15);}
+          .fgx .rp-prio{font:700 12px Cinzel,serif;color:var(--gold-hi);border-radius:9px;min-width:26px;height:26px;padding:0 7px;display:inline-grid;place-items:center;
             border:1px solid var(--line-2);background:radial-gradient(circle at 35% 30%,rgba(217,164,65,.25),rgba(73,50,31,.3) 70%);}
-          .fgx .icon{background:none;border:0;color:var(--muted);cursor:pointer;font-size:16px;padding:4px 6px;border-radius:6px;margin-left:auto;}
-          .fgx .icon:hover{background:var(--paper-2);color:var(--ink);}
+          .fgx .rp-icon{background:none;border:0;color:var(--muted);cursor:pointer;font-size:16px;padding:4px 6px;border-radius:6px;margin-left:auto;}
+          .fgx .rp-icon:hover{background:var(--paper-2);color:var(--ink);}
           .fgx .btn{font:600 14px Inter,sans-serif;padding:10px 16px;min-height:40px;border-radius:11px;border:1px solid var(--gold);color:var(--brass-ink);cursor:pointer;
             background:linear-gradient(180deg,var(--gold-hi),var(--gold) 60%,var(--bronze));box-shadow:inset 0 1px 0 rgba(255,255,255,.25);text-shadow:none;}
           .fgx .btn.ghost{background:rgba(0,0,0,.3);color:var(--ink);border:1px solid var(--line-2);box-shadow:none;}
@@ -1098,14 +1113,14 @@ window.Reaper.Main = (function (Library, Translation) {
           .fgx .rp-u img{width:16px;height:16px;}
           .fgx .rp-zt{font-size:14px;margin-left:2px;}
           .fgx .rp-zg{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px;}
-          .fgx .rp-zg .lbl{margin-top:10px;}
-          .fgx .rp-zg input.n{width:84px;}
+          .fgx .rp-zg .rp-lbl{margin-top:10px;}
+          .fgx .rp-zg input.rp-n{width:84px;}
           .fgx .info_box{background:linear-gradient(160deg,rgba(217,75,69,.38),#2A1416 55%,#170C0E)!important;border:1px solid rgba(217,75,69,.55)!important;color:#fff!important;border-radius:14px;}
         </style>
         <div class="fgx">
-          <div class="brand">
+          <div class="rp-brand">
             <span class="rp-ic">⚔</span><h1>Reaper</h1>
-            <div class="stamp">${settingsSync.stamp ? `<span class="live${settingsSync.ok ? '' : ' off'}"></span>${settingsSync.stamp}<br>` : ''}by Maltox</div>
+            <div class="rp-stamp">${settingsSync.stamp ? `<span class="rp-live${settingsSync.ok ? '' : /lokal/.test(settingsSync.stamp) && !/keine Verbindung/.test(settingsSync.stamp) ? ' warn' : ' off'}"></span>${settingsSync.stamp}<br>` : ''}by Maltox</div>
           </div>
           <div class="optionsContent">
             ${checkboxError || templateError
@@ -1114,10 +1129,10 @@ window.Reaper.Main = (function (Library, Translation) {
             <section data-sec="general">
               <h2>Allgemein<em class="rp-sum"></em></h2>
               <div class="rp-sec">
-              <div class="card">
-                <span class="lbl">Dorfgruppe</span>
+              <div class="rp-card">
+                <span class="rp-lbl">Dorfgruppe</span>
                 ${groupSelect}
-                ${templatesHtml ? `<span class="lbl">Farmvorlagen</span>${templatesHtml}` : ''}
+                ${templatesHtml ? `<span class="rp-lbl">Farmvorlagen</span>${templatesHtml}` : ''}
               </div>
               </div>
             </section>
@@ -1131,7 +1146,7 @@ window.Reaper.Main = (function (Library, Translation) {
             <section data-sec="tpl">
               <h2>Vorlagen<em class="rp-sum"></em></h2>
               <div class="rp-sec">
-              <div class="card wd-chips">
+              <div class="rp-card wd-chips">
                 ${opt('optionUseC', options.optionUseC, 'Vorlage C nutzen', 'Wo ein Späherbericht da ist: genau die Truppen für die gespähte Beute')}
                 ${opt('optionMaxloot', options.optionMaxloot, 'Vorlage B bei voller Beute', 'Letzter Angriff hat alles mitgenommen')}
                 ${opt('optionBigLoot', options.optionBigLoot, 'Vorlage B bei viel Beute', 'Laut Späherbericht mehr als das 1,5-Fache der Tragkraft von A')}
@@ -1142,7 +1157,7 @@ window.Reaper.Main = (function (Library, Translation) {
             <section data-sec="loss">
               <h2>Verluste<em class="rp-sum"></em></h2>
               <div class="rp-sec">
-              <div class="card wd-chips">
+              <div class="rp-card wd-chips">
                 ${opt('optionLossesYellowB', options.optionLossesYellowB, 'Gelber Bericht → Vorlage B', 'Teilverluste: mit B statt A/C angreifen', 'yellow')}
                 ${opt('optionLosses', options.optionLosses, 'Gelbe sonst normal farmen', 'Ohne B: nicht aussortieren, sondern mit A/C', 'yellow')}
                 ${opt('optionLossesRedB', options.optionLossesRedB, 'Roter Bericht → Vorlage B', 'Alles verloren: mit B angreifen. Aus = rote Dörfer auslassen', 'red')}

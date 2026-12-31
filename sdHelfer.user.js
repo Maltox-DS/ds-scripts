@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SD-Helfer by Maltox
 // @namespace    https://github.com/Maltox-DS/ds-scripts
-// @version      1.0.1
+// @version      1.0.2
 // @description  Stammesdeff aus dem Forum: Pakete anteilig auf die offenen Zeilen verteilen, Massen-Unterstützungen öffnen und Truppen vorauswählen. Abschicken macht der Spieler.
 // @author       Maltox
 // @match        https://*.die-staemme.de/game.php*
@@ -20,7 +20,8 @@
  *  2. Auf jeder Massen-Unterstützung wählt das Skript die Truppen vor. Abschicken drückt der Spieler selbst.
  *
  * Regeln
- *  - Nur Dörfer der Gruppe „SD“ (Name einstellbar). Ist eine andere Gruppe offen, erscheint ein Knopf zum Wechseln.
+ *  - Nur Dörfer der Gruppe „SD“ (Name einstellbar). Die Tabs öffnen gleich mit dieser Gruppe; ist doch eine andere offen,
+ *    wechselt der Tab einmal selbst dorthin. Die Gruppen-ID lernt das Skript beim ersten Mal aus dem ersten Tab.
  *  - Ein Paket kommt immer komplett aus EINEM Dorf. Späher sind gern gesehen, aber optional: Pakete gehen auch ohne.
  *  - Verteilung anteilig zum Offen-Wert der Zeilen (doppelt so viel offen → doppelt so viele Pakete), nie mehr als offen.
  *  - Alle Tabs rechnen denselben Plan: Der erste geöffnete Tab legt fest, welches Dorf welchem Ziel wie viel schickt,
@@ -142,7 +143,7 @@
         const plan = { id: Date.now().toString(36), ts: Date.now(), want: n > 0 ? n : null, types,
                        targets: rows.map((r) => ({ id: r.id, open: r.open, dorf: r.dorf })), alloc: null };
         ls.set(KEY, plan);
-        const g = ls.get(KG, null);
+        let g = ls.get(KG, null);
         const msg = b.querySelector(".sdh-msg"), btn = b.querySelector(".sdh-go");
         let blocked = 0, i = 0;
         btn.disabled = true;
@@ -156,7 +157,22 @@
           if (!window.open(u.toString(), "_blank")) blocked++;
           i++;
           msg.textContent = `Öffne ${i} von ${rows.length} …`;
-          if (i < rows.length) { setTimeout(next, OPEN_GAP); return; }
+          if (i < rows.length) {
+            if (!g) {
+              // Gruppen-ID noch unbekannt: Der erste Tab liest sie aus und wechselt selbst zur Gruppe.
+              // Erst dann die übrigen öffnen – gleich mit der richtigen Gruppe, ohne zweites Laden.
+              msg.textContent = `Suche Gruppe „${groupName()}“ im ersten Tab …`;
+              let waited = 0;
+              const poll = () => {
+                g = ls.get(KG, null);
+                if (g || waited >= 10000) { setTimeout(next, OPEN_GAP); return; }
+                waited += 250; setTimeout(poll, 250);
+              };
+              poll();
+              return;
+            }
+            setTimeout(next, OPEN_GAP); return;
+          }
           btn.disabled = false;
           msg.innerHTML = blocked
             ? `<b style="color:#b00">${blocked} von ${rows.length} Tabs wurden vom Browser blockiert.</b> Pop-ups für diese Seite erlauben (Symbol rechts in der Adresszeile) und nochmal drücken.`
@@ -272,8 +288,15 @@
     const onSd = current === want || (gid && urlG === gid);
     if (!onSd && gid) {
       const u = new URL(location.href); u.searchParams.set("group", gid);
-      banner.insertAdjacentHTML("beforeend", `<div style="margin-top:6px"><b style="color:#b00">Es ist nicht die Gruppe „${esc(groupName())}“ offen.</b>
-        <a class="btn" href="${esc(u.toString())}">Gruppe ${esc(groupName())} laden</a></div>`);
+      if (!u.searchParams.get("sdg")) {
+        // einmal selbst zur Gruppe wechseln (Merker sdg verhindert eine Schleife)
+        u.searchParams.set("sdg", "1");
+        banner.insertAdjacentHTML("beforeend", `<div style="margin-top:6px">Wechsle zur Gruppe „${esc(groupName())}“ …</div>`);
+        location.replace(u.toString());
+        return false;
+      }
+      banner.insertAdjacentHTML("beforeend", `<div style="margin-top:6px"><b style="color:#b00">Gruppe „${esc(groupName())}“ ließ sich nicht öffnen.</b>
+        <a class="btn" href="${esc(u.toString())}">Nochmal versuchen</a></div>`);
       return false;
     }
     if (!onSd && !gid) {

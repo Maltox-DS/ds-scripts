@@ -35,7 +35,7 @@ Stammesdeff aus dem Stammesforum verschicken (SD-Thread mit Tabelle „ID · Dor
 - **Anteilig verteilt:** Wer doppelt so viel offen hat, bekommt doppelt so viele Pakete – nie mehr als offen.
 - **Auf jeder Massen-Unterstützung** sind die Truppen schon eingetragen, du drückst nur noch auf Abschicken.
   Die Paketgröße liest das Skript aus dem Beitrag („1 Paket = 100 Speerträger · 100 Schwertkämpfer · 5 Späher“, auch Speer/SKav/Späher).
-- **Nur Gruppe „SD“** (Name im Kasten änderbar). Ist eine andere Gruppe offen, erscheint ein Knopf zum Wechseln.
+- **Nur Gruppe „SD“** (Name im Kasten änderbar): Die Tabs öffnen direkt mit dieser Gruppe. Beim allerersten Mal liest der erste Tab die Gruppe aus und wechselt selbst; die übrigen Tabs öffnen erst danach.
 - **Ein Paket kommt immer aus einem Dorf.** Späher sind optional – fehlen sie, geht das Paket ohne raus.
 - Alle Tabs teilen sich einen Plan: Kein Dorf wird für zwei Ziele doppelt verplant.
 - Gebucht wird wie bisher über MoleBot. Das Skript stellt keine eigenen Anfragen ans Spiel und schickt nichts ab.

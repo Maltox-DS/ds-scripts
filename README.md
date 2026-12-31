@@ -138,7 +138,7 @@ Einmal installieren: in Tampermonkey „Aus URL installieren“:
 https://raw.githubusercontent.com/Maltox-DS/ds-scripts/main/raubzugLeiste.user.js
 ```
 
-Wie bei „Rohstoffe anfordern“ ist das nur ein Loader; der Code steht in `raubzugLeiste.js`.
+Wie bei Collector ist das nur ein Loader; der Code steht in `raubzugLeiste.js`.
 
 ### Woher die Zeiten kommen – und wann sie unsicher sind
 
@@ -151,7 +151,9 @@ Wie bei „Rohstoffe anfordern“ ist das nur ein Loader; der Code steht in `rau
 - **↻ prüfen** (nur per Klick) liest die Massen-Raubzug-Seiten einmal neu. Von selbst fragt die Leiste den Server nichts.
 - In einem neuen Browser steht zuerst „noch unbekannt“ – einmal ↻ prüfen.
 
-## Rohstoffe anfordern by Maltox
+## Collector by Maltox
+
+(vormals „Rohstoffe anfordern“ – Dateinamen und Schnellleisten-Eintrag bleiben gleich.)
 
 Fordert Rohstoffe für einen Ausbau, Münzen oder AGs aus mehreren eigenen Dörfern an –
 im Stil von „Request resources to HQ“ (Shinko to Kuma), aber mit mehreren Lieferdörfern. Benötigt Premium.

@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         Rohstoffe anfordern by Maltox
+// @name         Collector by Maltox
 // @namespace    https://github.com/Maltox-DS/ds-scripts
-// @version      2.2.0
-// @description  Lädt "Rohstoffe anfordern" immer aktuell von GitHub (Buttons im Hauptgebäude und Adelshof).
+// @version      2.3.0
+// @description  Collector (vormals "Rohstoffe anfordern"): Rohstoffe aus eigenen Dörfern anfordern – lädt immer aktuell von GitHub (Buttons im Hauptgebäude und Adelshof).
 // @author       Maltox
 // @match        https://*.die-staemme.de/game.php*
 // @grant        GM_xmlhttpRequest

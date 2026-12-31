@@ -1,5 +1,5 @@
 /*
- * Rohstoffe anfordern by Maltox – Buttons im Hauptgebäude und Adelshof (Version 1.21)
+ * Collector by Maltox (vormals „Rohstoffe anfordern“) – Rohstoffe aus eigenen Dörfern anfordern, Buttons im Hauptgebäude und Adelshof (Version 1.22)
  * Wird vom Tampermonkey-Loader rohstoffeAnfordern.user.js geladen:
  *   https://cdn.jsdelivr.net/gh/Maltox-DS/ds-scripts@main/rohstoffeAnfordernButtons.js
  * Oder über die Schnellleiste (auch am Handy) – auf jeder Seite, öffnet dann ein Auswahlfenster:
@@ -298,7 +298,7 @@
     css();
     var $o = $('#ra-ov');
     if (!$o.length) {
-      $o = $('<div id="ra-ov"><div class="ra-w"><div class="ra-wt"><h1><span>⇄</span><b>Rohstoffe anfordern</b></h1>' +
+      $o = $('<div id="ra-ov"><div class="ra-w"><div class="ra-wt"><h1><span>⇄</span><b>Collector</b></h1>' +
         '<span class="ra-wsub"></span><b class="ra-x" title="Schließen">✕</b></div><div class="ra-wb"></div></div></div>').appendTo('body');
       $o.on('click', function (ev) { if (ev.target === this) closeWin(); });
       $o.on('click', '.ra-x', closeWin);
@@ -422,7 +422,7 @@
         ? '<span class="ra-badge">' + need + ' fehlen fürs nächste AG</span>'
         : '<span class="ra-badge ok">genug fürs nächste AG</span>';
       var html = '<div id="ra_snobbar">' +
-        '<div class="ra-sb-head"><span><b>Rohstoffe anfordern</b></span><a href="#" class="ra-free">+ freie Menge</a></div>' +
+        '<div class="ra-sb-head"><span><b>Collector</b></span><a href="#" class="ra-free">+ freie Menge</a></div>' +
         '<div class="ra-sb-body">' +
           (c.isCoin ? card('coin', 'Münzen', '', need != null && need > 0 ? need : 1, coinHint) : '') +
           card('snob', 'Adelsgeschlechter', '<img src="' + base + 'unit/unit_snob.png" alt="" onerror="this.remove()">', 1, '') +
@@ -485,7 +485,7 @@
       var opts = ids.map(function (id) {
         return '<option value="' + id + '">' + esc(BNAME[id]) + (lv[id] != null ? ' (jetzt ' + num(lv[id]) + ')' : '') + '</option>';
       }).join('');
-      var html = '<div id="ra" class="ra-pick"><h3 style="margin:0 0 8px">' + marketImg() + ' Rohstoffe anfordern · ' + esc(gd.village.name || '') + '</h3>' +
+      var html = '<div id="ra" class="ra-pick"><h3 style="margin:0 0 8px">' + marketImg() + ' Collector · ' + esc(gd.village.name || '') + '</h3>' +
         (ids.length ? '<div class="ra-pk"><b>Gebäude</b><div class="ra-pk-row"><select class="ra-pb">' + opts + '</select>' +
           ' Stufe <input type="number" class="ra-pfrom" min="1" style="width:46px"> bis <input type="number" class="ra-pto" min="1" style="width:46px"></div>' +
           '<div class="ra-pk-row"><span class="ra-pcost"></span><a href="#" class="btn ra-pgo" data-k="b">Anfordern</a></div></div>' : '') +
@@ -1018,7 +1018,7 @@
   function render(st) {
     var inp = 'type="number" min="0"';
     var html = '<div id="ra">' +
-      '<div class="ra-top"><h3>Rohstoffe anfordern</h3><span class="ra-muted">nach ' + esc(gd.village.display_name || gd.village.name) + '</span></div>' +
+      '<div class="ra-top"><h3>Collector</h3><span class="ra-muted">nach ' + esc(gd.village.display_name || gd.village.name) + '</span></div>' +
 
       '<div class="ra-card"><div class="ra-head">Anzufordern<a id="ra_addToggle">+ Menge</a></div>' +
         '<div class="ra-sum" id="ra_sum"></div>' +

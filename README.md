@@ -28,8 +28,8 @@ Neues Massen-Raubzug-Skript, komplett selbst gebaut und an **Sentinel** gebunden
 und Ausnahmen für einzelne Dörfer stellt man in Sentinel ein (Seite `/raider`) – sie gelten sofort für alle Mitspieler,
 offene Raider-Fenster übernehmen Änderungen live.
 
-- **Alle Profile auf einmal:** Raider liest die Dorfgruppen aller Profile, ordnet jedes Dorf seinem Profil zu (oben = Vorrang)
-  und zeigt eine gemeinsame Vorschau. Abschicken: ein Klick (oder **Enter**) je Paket mit höchstens 50 Dörfern.
+- **Zwei Knöpfe:** „… berechnen“ nimmt nur das gewählte Profil mit seiner ganzen Dorfgruppe. „Alle Profile berechnen“ ordnet jedes Dorf
+  einem Profil zu (oben = Vorrang) und zeigt eine gemeinsame Vorschau. Abschicken: ein Klick (oder **Enter**) je Paket mit höchstens 50 Dörfern.
 - **Rückkehr:** Laufzeit, Täglich um oder Mehrere Zeiten (Wochenplan in Sentinel, mit Mindestabstand).
 - **Beste Beute pro Stunde:** alle freien Stufen werden durchgerechnet, jeder Trupp mindestens 10 Einheiten, nie später als die Rückkehrzeit.
 - **Dorf auf einmal frei:** Läuft noch eine Stufe länger, kommen die neuen bis dahin mit zurück.

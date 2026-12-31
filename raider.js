@@ -12,7 +12,7 @@
  */
 (function () {
     'use strict';
-    var VERSION = '1.2.3';
+    var VERSION = '1.3.0';
     if (window.__raider && window.__raider.open) { window.__raider.open(); return; }
     if (typeof game_data === 'undefined' || typeof $ === 'undefined') { alert('Raider bitte im Spiel starten.'); return; }
 
@@ -223,16 +223,17 @@
     /* ================= Daten-Zustand ================= */
     var V = {}, member = {}, loadedAt = 0, plan = null, skipped = {}, sendState = null;
 
-    function needGroups() {
+    function scopeIds() { return scope !== 'all' && cfg.profiles[scope] ? [scope] : cfg.porder; }
+    function needGroups(all) {
         var need = [];
-        cfg.porder.forEach(function (id) { var g = gid(cfg.profiles[id].group); if (need.indexOf(g) < 0) need.push(g); });
+        (all ? cfg.porder : scopeIds()).forEach(function (id) { var g = gid(cfg.profiles[id].group); if (need.indexOf(g) < 0) need.push(g); });
         return need;
     }
-    function loadAll() {
+    function loadAll(all) {
         busy('Lade Dorfgruppen …');
         V = {}; member = {}; skipped = {}; sendState = null;
         return loadGroups().then(function () {
-            var need = needGroups();
+            var need = needGroups(all === true);
             /* die Gruppe „alle“ zuletzt: so ist jedes Dorf bekannt, auch wenn kein spezielles Profil passt */
             need.sort(function (a, b) { return (a === allGroupId) - (b === allGroupId); });
             var i = 0;
@@ -320,8 +321,9 @@
 
     /* ================= Rechnen ================= */
     function profileOf(id) {
-        for (var i = 0; i < cfg.porder.length; i++) {
-            var pid = cfg.porder[i], g = gid(cfg.profiles[pid].group);
+        var ids = scopeIds();   /* nur ein Profil gewählt: dessen ganze Dorfgruppe */
+        for (var i = 0; i < ids.length; i++) {
+            var pid = ids[i], g = gid(cfg.profiles[pid].group);
             if (member[g] && member[g][id]) return pid;
         }
         return null;
@@ -519,7 +521,7 @@
         '#rd .rd-hint{color:var(--muted);font-size:12.5px}#rd .rd-hint b{color:var(--ink);font-weight:600}' +
         '#rd .rd-chips{display:flex;gap:6px;flex-wrap:wrap}#rd .c{padding:6px 12px;border-radius:999px;background:rgba(0,0,0,.25);color:var(--muted);opacity:.55;cursor:pointer;font-size:13px;user-select:none;border:1px solid var(--rule);text-decoration:line-through;text-decoration-color:rgba(184,170,150,.5)}' +
         '#rd .c.on{opacity:1;color:var(--ink);background:rgba(217,164,65,.10);border-color:var(--line2);text-decoration:none}#rd .c:hover{border-color:var(--gold)}#rd .c small{color:var(--goldhi);margin-left:5px;font-size:11px;font-weight:600}#rd .c.sel{border-color:var(--gold);box-shadow:0 0 12px -3px rgba(217,164,65,.6)}' +
-        '#rd .rd-prof{padding:12px 14px 14px;margin-bottom:10px;border-radius:14px;background:linear-gradient(160deg,var(--paper2),var(--paper) 60%,var(--bg2));box-shadow:0 0 0 1px var(--line)}#rd .rd-prof .rd-lbl{margin-top:12px}#rd .rd-ph{display:flex;align-items:baseline;gap:10px}#rd .rd-ph b{font:600 17px Cinzel,"Times New Roman",serif;letter-spacing:.03em;color:var(--ink)}#rd .rd-ttl{font:600 19px Cinzel,"Times New Roman",serif;letter-spacing:.03em;color:var(--goldhi)}#rd .rd-no{display:inline-grid;place-items:center;min-width:24px;height:24px;border-radius:999px;font:700 12px Inter,sans-serif;color:#1A1206;background:linear-gradient(180deg,var(--goldhi),var(--gold))}#rd input.rd-name{flex:1;min-width:120px;font:600 17px Cinzel,"Times New Roman",serif;color:var(--ink);background:transparent;border:1px solid transparent;border-radius:8px;padding:3px 6px;outline:none}#rd input.rd-name:hover,#rd input.rd-name:focus{border-color:var(--line2)}#rd .rd-tools{display:flex;gap:6px;margin-left:auto}#rd .rd-tools b{min-width:30px;height:30px;padding:0 8px;border-radius:999px;display:grid;place-items:center;cursor:pointer;color:var(--muted);font-weight:400;border:1px solid var(--rule);background:rgba(0,0,0,.25);font-size:12px}#rd .rd-tools b:hover{border-color:var(--gold);color:var(--goldhi)}#rd .rd-tools b.rd-del{color:var(--badt);border-color:rgba(217,75,69,.5);font-weight:600}#rd select.rd-sel{background:rgba(0,0,0,.35);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:6px 10px;font:14px Inter,sans-serif;color-scheme:dark;min-width:180px}#rd .rd-ph{align-items:center}#rd .rd-why{margin:0 2px 12px;line-height:1.6}#rd .rd-nav{display:flex;gap:4px;margin:0 18px 14px;padding:4px;border-radius:12px;background:rgba(0,0,0,.3);border:1px solid var(--line)}#rd .rd-nav span{flex:1;text-align:center;padding:8px 6px;border-radius:9px;cursor:pointer;color:var(--muted);font-size:13.5px;font-weight:500;white-space:nowrap}#rd .rd-nav span:hover{color:var(--ink)}#rd .rd-nav span.on{background:linear-gradient(180deg,var(--goldhi),var(--gold));color:#1A1206;font-weight:600}#rd .rd-conn{font-size:12px;color:var(--ok);cursor:pointer;max-width:46%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#rd .rd-conn.off{color:var(--badt)}#rd .rd-ed{margin-top:10px;background:rgba(0,0,0,.28);border:1px solid var(--line2);border-radius:12px;padding:10px 12px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;font-size:13px}#rd .rd-ed b{color:var(--goldhi)}' +
+        '#rd .rd-prof{padding:12px 14px 14px;margin-bottom:10px;border-radius:14px;background:linear-gradient(160deg,var(--paper2),var(--paper) 60%,var(--bg2));box-shadow:0 0 0 1px var(--line)}#rd .rd-prof .rd-lbl{margin-top:12px}#rd .rd-ph{display:flex;align-items:baseline;gap:10px}#rd .rd-ph b{font:600 17px Cinzel,"Times New Roman",serif;letter-spacing:.03em;color:var(--ink)}#rd .rd-ttl{font:600 19px Cinzel,"Times New Roman",serif;letter-spacing:.03em;color:var(--goldhi)}#rd .rd-no{display:inline-grid;place-items:center;min-width:24px;height:24px;border-radius:999px;font:700 12px Inter,sans-serif;color:#1A1206;background:linear-gradient(180deg,var(--goldhi),var(--gold))}#rd input.rd-name{flex:1;min-width:120px;font:600 17px Cinzel,"Times New Roman",serif;color:var(--ink);background:transparent;border:1px solid transparent;border-radius:8px;padding:3px 6px;outline:none}#rd input.rd-name:hover,#rd input.rd-name:focus{border-color:var(--line2)}#rd .rd-tools{display:flex;gap:6px;margin-left:auto}#rd .rd-tools b{min-width:30px;height:30px;padding:0 8px;border-radius:999px;display:grid;place-items:center;cursor:pointer;color:var(--muted);font-weight:400;border:1px solid var(--rule);background:rgba(0,0,0,.25);font-size:12px}#rd .rd-tools b:hover{border-color:var(--gold);color:var(--goldhi)}#rd .rd-tools b.rd-del{color:var(--badt);border-color:rgba(217,75,69,.5);font-weight:600}#rd select.rd-sel{background:rgba(0,0,0,.35);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:6px 10px;font:14px Inter,sans-serif;color-scheme:dark;min-width:180px}#rd .rd-ph{align-items:center}#rd .rd-calc{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}#rd .rd-calc .btn{font-size:15px;padding:11px 20px}#rd .rd-pvt{font:600 17px Cinzel,"Times New Roman",serif;letter-spacing:.03em;color:var(--goldhi);margin:20px 2px 0}#rd .rd-why{margin:0 2px 12px;line-height:1.6}#rd .rd-nav{display:flex;gap:4px;margin:0 18px 14px;padding:4px;border-radius:12px;background:rgba(0,0,0,.3);border:1px solid var(--line)}#rd .rd-nav span{flex:1;text-align:center;padding:8px 6px;border-radius:9px;cursor:pointer;color:var(--muted);font-size:13.5px;font-weight:500;white-space:nowrap}#rd .rd-nav span:hover{color:var(--ink)}#rd .rd-nav span.on{background:linear-gradient(180deg,var(--goldhi),var(--gold));color:#1A1206;font-weight:600}#rd .rd-conn{font-size:12px;color:var(--ok);cursor:pointer;max-width:46%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#rd .rd-conn.off{color:var(--badt)}#rd .rd-ed{margin-top:10px;background:rgba(0,0,0,.28);border:1px solid var(--line2);border-radius:12px;padding:10px 12px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;font-size:13px}#rd .rd-ed b{color:var(--goldhi)}' +
         '#rd .btn{font:600 15px Inter,sans-serif;padding:11px 22px;border-radius:11px;border:1px solid var(--gold);color:#1A1206;background:linear-gradient(180deg,var(--goldhi),var(--gold) 60%,var(--bronze));box-shadow:inset 0 1px 0 rgba(255,255,255,.25);cursor:pointer;transition:filter .15s,box-shadow .15s,transform .12s}' +
         '#rd .btn:hover{filter:brightness(1.08);box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 0 18px -4px rgba(217,164,65,.7)}#rd .btn:active{transform:translateY(1px)}#rd .btn:disabled{opacity:.5;cursor:default;filter:none}' +
         '#rd .btn.g{background:rgba(0,0,0,.25);color:var(--ink);border-color:var(--line2);box-shadow:none;font-size:13px;padding:7px 13px}#rd .btn.g:hover{border-color:var(--gold);color:var(--goldhi)}' +
@@ -538,6 +540,7 @@
         '#rd-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:linear-gradient(160deg,#232129,#1B1A20);border:1px solid rgba(217,164,65,.30);color:#F7F1E7;padding:10px 16px;border-radius:12px;font:13px Inter,sans-serif;z-index:100000;opacity:0;transition:opacity .2s;pointer-events:none;box-shadow:0 18px 40px -18px rgba(0,0,0,.8)}#rd-toast.on{opacity:1}' +
         '@media(max-width:600px){#rd{padding:0}#rd .rd-w{border-radius:0;min-height:100%}#rd .r{grid-template-columns:minmax(0,1fr) repeat(4,46px);padding:8px 10px}#rd .r .l{display:none}#rd .ov .r{grid-template-columns:12px minmax(0,1fr) repeat(4,42px)}}';
 
+    var scope = 'all';   /* was gerechnet wird: 'all' = alle Profile, sonst die ID des einen Profils */
     var view = 'main', phase = 'setup', edUnit = null, selP = null, delAsk = null;   /* edUnit = { p: Profil, u: Einheit } */
     function toast(t) { var el = $('#rd-toast'); if (!el.length) el = $('<div id="rd-toast">').appendTo('body'); el.text(t).addClass('on'); clearTimeout(toast.t); toast.t = setTimeout(function () { el.removeClass('on'); }, 2800); }
     function busy(html) { $('#rd-body').html('<div class="rd-msg">' + html + '</div>'); }
@@ -614,8 +617,11 @@
         h += '<div class="rd-lbl">Rückkehr · ' + esc(cfg.profiles[selP].name) + '</div>' + retInput(selP);
         h += '<div class="rd-lbl">Einheiten <i>· antippen = an/aus · ✎ = Reserve/Max</i></div>' + unitsHtml(selP);
         h += migrateHtml();
-        if (phase === 'preview' && plan) return h + previewHtml();
-        return h + '<div class="rd-send"><button class="btn" id="rd-calc">Berechnen</button><span class="rd-hint">' + (cfg.porder.length > 1 ? 'rechnet alle ' + cfg.porder.length + ' Profile auf einmal · ' : '') + 'Enter = Berechnen</span></div>';
+        var pv = phase === 'preview' && plan, many = cfg.porder.length > 1, nm = esc(cfg.profiles[selP].name);
+        /* zwei getrennte Knöpfe: nur das gewählte Profil oder alle */
+        h += '<div class="rd-calc"><button class="btn' + (pv ? ' g' : '') + '" id="rd-calc">' + (many ? '„' + nm + '“ berechnen' : 'Berechnen') + '</button>' +
+            (many ? '<button class="btn g" id="rd-calcall">Alle ' + cfg.porder.length + ' Profile berechnen</button>' : '') + '</div>';
+        return pv ? h + previewHtml() : h;
     }
     /* Menü „Profile“: alle Profile bearbeiten, neue anlegen, Reihenfolge (oben = Vorrang), löschen */
     function profHtml() {
@@ -648,6 +654,7 @@
             vill++; sq += n; loot += x.loot; rate += x.rate || 0; ends.push(x.end);
         });
         var ps = packs(), fails = Object.keys(sendState.failed).length;
+        if (cfg.porder.length > 1) h += '<div class="rd-pvt">Vorschau · ' + (scope === 'all' ? 'alle Profile' : esc((cfg.profiles[scope] || {}).name || '')) + '</div>';
         h += '<div class="rd-sum"><span class="rd-big">' + fmt(loot) + '</span><span><b>' + fmt(rate) + '</b>/h</span><span><b>' + vill + '</b> Dörfer · ' + sq + ' Trupps</span>' +
             (ends.length ? '<span>zurück <b>' + hm(Math.min.apply(null, ends)) + (Math.max.apply(null, ends) - Math.min.apply(null, ends) > 60000 ? '–' + hm(Math.max.apply(null, ends)) : '') + '</b></span>' : '') + '</div>';
         var wn = { time: 0, farm: 0 };
@@ -663,7 +670,7 @@
         rows.forEach(function (x) {
             var has = Object.keys(x.sq).length, st = sendState.done[x.id] ? 'ok' : sendState.failed[x.id] ? 'fail' : (!has || skipped[x.id] || x.off) ? 'off' : '';
             if (showPk && packOf[x.id] != null && packOf[x.id] !== lastPk) { lastPk = packOf[x.id]; h += '<div class="rd-pk">Paket ' + (lastPk + 1) + '</div>'; }
-            var prof = cfg.porder.length > 1 ? '<i>' + esc(cfg.profiles[x.pid].name) + '</i>' : '';
+            var prof = cfg.porder.length > 1 && scope === 'all' ? '<i>' + esc(cfg.profiles[x.pid].name) + '</i>' : '';
             var note = x.notes.length ? '<em>' + esc(x.notes[0]) + '</em>' : '', fail = sendState.failed[x.id] ? '<em>' + esc(sendState.failed[x.id]) + '</em>' : '';
             h += '<div class="r ' + st + '" data-v="' + x.id + '"><span class="n">' + esc(vShort(x.v)) + prof + fail + note + '</span>' + [1, 2, 3, 4].map(function (k) {
                 var s = x.sq[k], op = x.v.options && x.v.options[k];
@@ -740,10 +747,13 @@
         profileSet.q = (profileSet.q || []).filter(function (x) { return x.p !== key; }).concat([{ p: key, v: value }]);
         profileSet.t = setTimeout(function () { var q = profileSet.q; profileSet.q = []; sSet(q); }, 500);
     }
-    function calc() {
+    function calc(what) {
         if (sending) return;
+        var sent = sendState && sendState.sent;
+        scope = what; skipped = {}; sendState = null; plan = null;
         edUnit = null; phase = 'preview'; view = 'main';
-        if (!loadedAt || needGroups().some(function (g) { return !member[g]; })) return loadAll();
+        /* nach dem Abschicken frisch laden: Truppen und freie Stufen haben sich geändert */
+        if (!loadedAt || sent || needGroups().some(function (g) { return !member[g]; })) return loadAll();
         recalc();
     }
     function bind() {
@@ -751,7 +761,7 @@
         $r.on('click', function (e) { if (e.target.id === 'rd') close(); });
         $r.on('click', '.rd-nav span', function () {
             view = $(this).data('v'); edUnit = null; delAsk = null;
-            if (view === 'ov' && !loadedAt) { render(); return loadAll(); }
+            if (view === 'ov' && (!loadedAt || needGroups(true).some(function (g) { return !member[g]; }))) { render(); return loadAll(true); }
             if (view === 'main' && phase === 'preview' && plan && needGroups().some(function (g) { return !member[g]; })) { render(); return loadAll(); }
             render();
         });
@@ -778,9 +788,13 @@
             if (k === 'daily') { var m = String(val).match(/^(\d{1,2})[:.]?(\d{2})$/); if (m && +m[1] < 24 && +m[2] < 60) profileSet(pid, 'ret.daily', ('0' + m[1]).slice(-2) + ':' + m[2]); }
         });
         $r.on('input', 'input.n', function () { var n = parseInt($(this).val(), 10); profileSet(String($(this).data('p')), 'units.' + edUnit.u + '.' + $(this).data('r'), n > 0 ? n : 0); });
-        $r.on('click', '#rd-calc', calc);
+        $r.on('click', '#rd-calc', function () { calc(selP); });
+        $r.on('click', '#rd-calcall', function () { calc('all'); });
         $r.on('click', '.rd-pp span', function () {
-            selP = String($(this).data('p')); edUnit = null; render();
+            if (sending) return;
+            selP = String($(this).data('p')); edUnit = null;
+            if (scope !== 'all' && scope !== selP) phase = 'setup';   /* Vorschau gehört zum anderen Profil */
+            render();
         });
         $r.on('click', '#rd-done', function () { view = 'main'; edUnit = null; delAsk = null; if (phase === 'preview' && plan) { if (needGroups().some(function (g) { return !member[g]; })) loadAll(); else recalc(); } else render(); });
         $r.on('input', 'input.rd-name', function () { var v = $(this).val().trim(); if (v) profileSet(String($(this).data('p')), 'name', v.slice(0, 40)); });
@@ -823,7 +837,7 @@
         $(document).off('keydown.raider').on('keydown.raider', function (e) {
             if (!$('#rd').length || e.key !== 'Enter' || view !== 'main') return;
             var a = document.activeElement; if (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) return;
-            e.preventDefault(); if (phase === 'preview' && plan) sendNext(); else calc();
+            e.preventDefault(); if (phase === 'preview' && plan) sendNext(); else calc(selP);
         });
         $(document).off('keydown.raiderEsc').on('keydown.raiderEsc', function (e) { if (e.key === 'Escape' && $('#rd').length) close(); });
     }

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SD-Helfer by Maltox
 // @namespace    https://github.com/Maltox-DS/ds-scripts
-// @version      1.0.2
+// @version      1.0.3
 // @description  Stammesdeff aus dem Forum: Pakete anteilig auf die offenen Zeilen verteilen, Massen-Unterstützungen öffnen und Truppen vorauswählen. Abschicken macht der Spieler.
 // @author       Maltox
 // @match        https://*.die-staemme.de/game.php*
@@ -184,25 +184,68 @@
   }
 
   // ------------------------------------------------------------------ Massen-Unterstützung
+  // Spalten → Einheit: aus den Einheiten-Bildern/-Links der Kopfzeile
+  function unitOfHeader(th) {
+    const a = th.querySelector("[data-unit]");
+    if (a) return a.getAttribute("data-unit");
+    const img = th.querySelector("img");
+    const m = img && (img.getAttribute("src") || "").match(/unit_([a-z]+)(?:@\dx)?\.(?:png|webp|gif)/);
+    return m ? m[1] : null;
+  }
+  const num = (t) => { const m = String(t).replace(/\./g, "").match(/\d+/); return m ? parseInt(m[0], 10) : 0; };
+
   function readVillages() {
+    // Massen-Unterstützung: je Dorf eine Zeile mit den verfügbaren Truppen als Zahl und einem Haken am Ende.
+    // Erst mit gesetztem Haken werden die Zahlen zu Eingabefeldern.
     const vill = [];
+    for (const tb of document.querySelectorAll("table")) {
+      const trs = [...tb.querySelectorAll("tr")];
+      const head = trs.find((tr) => [...tr.children].some((c) => unitOfHeader(c)));
+      if (!head) continue;
+      const cols = {};
+      [...head.children].forEach((c, k) => { const u = unitOfHeader(c); if (u) cols[k] = u; });
+      for (const tr of trs) {
+        if (tr === head) continue;
+        const cb = tr.querySelector('input[type="checkbox"]');
+        const tds = [...tr.children];
+        if (!cb || tds.length < head.children.length) continue;
+        const link = tr.querySelector('a[href*="info_village"], a[href*="village="]');
+        let vid = (cb.value && /^\d+$/.test(cb.value) && cb.value) || (cb.name.match(/\d+/) || [""])[0] ||
+          (tr.getAttribute("data-id") || "") || (link && (link.href.match(/[?&](?:id|village)=(\d+)/) || [])[1]) || "";
+        if (!vid) vid = "r" + vill.length;
+        const v = { vid: String(vid), units: {}, cells: {}, cb, row: tr };
+        for (const [k, u] of Object.entries(cols)) {
+          const td = tds[k];
+          if (!td) continue;
+          const inp = td.querySelector("input");
+          const a = inp ? (parseInt(inp.getAttribute("data-all-count") || inp.getAttribute("data-count") || inp.getAttribute("max") || "", 10)) : NaN;
+          v.units[u] = isNaN(a) ? num(td.textContent) : a;
+          v.cells[u] = td;
+        }
+        vill.push(v);
+      }
+      if (vill.length) break;
+    }
+    if (vill.length) return vill;
+    // ältere Ansicht: Felder call[dorf][einheit] direkt vorhanden
     const byVid = {};
     for (const inp of document.querySelectorAll('input[name^="call["]')) {
       const m = inp.name.match(/^call\[(\d+)\]\[([a-z_]+)\]$/);
       if (!m) continue;
       const [, vid, unit] = m;
-      let avail = parseInt(inp.getAttribute("data-all-count") || inp.getAttribute("data-count") || "", 10);
-      if (isNaN(avail)) {
-        // verfügbare Anzahl steht als Zahl neben dem Feld
-        const cell = inp.closest("td") || inp.parentElement;
-        const nums = (cell.textContent.match(/\d[\d.]*/g) || []).map((z) => parseInt(z.replace(/\./g, ""), 10));
-        avail = nums.length ? Math.max(...nums) : 0;
-      }
-      if (!byVid[vid]) { byVid[vid] = { vid, units: {}, inputs: {} }; vill.push(byVid[vid]); }
-      byVid[vid].units[unit] = avail;
-      byVid[vid].inputs[unit] = inp;
+      if (!byVid[vid]) { byVid[vid] = { vid, units: {}, cells: {}, cb: null }; vill.push(byVid[vid]); }
+      const cell = inp.closest("td") || inp.parentElement;
+      const a = parseInt(inp.getAttribute("data-all-count") || inp.getAttribute("data-count") || "", 10);
+      byVid[vid].units[unit] = isNaN(a) ? num(cell.textContent) : a;
+      byVid[vid].cells[unit] = cell;
     }
     return vill;
+  }
+
+  function setChecked(cb, on) {
+    if (!cb || cb.checked === on) return;
+    cb.click();                                   // wie ein echter Klick: das Spiel macht die Zahlen zu Feldern
+    if (cb.checked !== on) { cb.checked = on; cb.dispatchEvent(new Event("change", { bubbles: true })); }
   }
 
   function packagesOf(v, types) {
@@ -335,24 +378,38 @@
       if (again && again.id === cur.id && again.alloc) cur = again; else ls.set(KEY, cur);
     }
     const mine = cur.alloc[ti] || {};
+    const tick = () => {
+      // 1) Haken setzen bzw. entfernen
+      for (const v of vill) setChecked(v.cb, !!(mine[v.vid] && mine[v.vid]._p));
+    };
     const apply = () => {
-      let pk = 0, nv = 0, spy = 0;
+      // 2) Felder füllen (erscheinen erst nach dem Haken)
+      let pk = 0, nv = 0, spy = 0, miss = 0;
       for (const v of vill) {
         const a = mine[v.vid] || {};
-        for (const [u, inp] of Object.entries(v.inputs)) setVal(inp, a[u] || 0);
-        if (a._p) { pk += a._p; nv++; spy += a.spy || 0; }
+        if (!a._p) continue;
+        for (const [u, td] of Object.entries(v.cells)) {
+          const inp = td.querySelector('input:not([type="checkbox"])');
+          if (inp) setVal(inp, a[u] || 0); else if (a[u]) miss++;
+        }
+        pk += a._p; nv++; spy += a.spy || 0;
       }
-      return { pk, nv, spy };
+      return { pk, nv, spy, miss };
     };
     // kurz warten, damit andere Skripte (z. B. MoleBot) nicht hinterher überschreiben
     setTimeout(() => {
+      tick();
+      setTimeout(finish, 250);
+    }, 900);
+    function finish() {
       const r = apply();
+      if (r.miss) banner.insertAdjacentHTML("beforeend", `<div style="color:#b00">Bei ${r.miss} Einheiten fehlte das Eingabefeld nach dem Haken – bitte Screenshot an Maltox.</div>`);
       const sum = cur.shares ? cur.shares.reduce((s, x) => s + x, 0) : 0;
       banner.insertAdjacentHTML("beforeend", r.pk
         ? `<div style="margin-top:4px;font-size:14px"><b>${r.pk} Pakete</b> aus ${r.nv} ${r.nv === 1 ? "Dorf" : "Dörfern"} vorausgewählt${r.spy ? "" : " (ohne Späher)"} – prüfen und abschicken.</div>
            <div style="font-size:11px;color:#6b5420">Plan: ${sum} von ${cur.cap} möglichen Paketen auf ${cur.targets.length} Ziele verteilt.</div>`
         : `<div style="margin-top:4px"><b>Für dieses Ziel bleibt nichts übrig</b> (insgesamt ${cur.cap} Pakete möglich, ${sum} verteilt).</div>`);
-    }, 900);
+    };
   }
 
   const q = new URL(location.href).searchParams;

@@ -7,12 +7,12 @@
  * So wird gerechnet (je Rohstoff):
  *   - Gesucht wird der Zielstand, bei dem Überschuss und Bedarf genau aufgehen.
  *   - Kein Dorf bekommt mehr als 90 % seines Speichers; was dort nicht hineinpasst, verteilt sich auf die anderen.
- *   - Unterwegs befindliche Rohstoffe zählen beim Empfänger mit, werden aber nie weiterverschickt.
+ *   - Unterwegs befindliche Rohstoffe zählen voll mit, bei Gesamtmenge, Zielstand und Dorf. Verschickt wird nur, was wirklich da ist.
  *   - Das Dorf mit dem größten Mangel ist zuerst dran; bevorzugt werden große Ladungen aus der Nähe (wenige Klicks).
  */
 (function () {
     'use strict';
-    var VERSION = '1.1.0';
+    var VERSION = '1.2.0';
     if (window.__merchant) { window.__merchant.open(); return; }
     if (typeof game_data === 'undefined' || typeof $ === 'undefined') { alert('Merchant bitte im Spiel starten.'); return; }
 
@@ -109,13 +109,13 @@
     }
 
     /* ================= Rechnen ================= */
-    /* Zielstand je Rohstoff: der Wert T, bei dem Überschuss (Bestand über Ziel) = Bedarf (Ziel über Bestand + unterwegs) */
+    /* Zielstand je Rohstoff: der Wert T, bei dem Überschuss = Bedarf, jeweils gerechnet mit Bestand + unterwegs */
     function level(vs, r) {
         var lo = 0, hi = 0;
         vs.forEach(function (v) { hi = Math.max(hi, v.cap * FILL); });
         for (var k = 0; k < 50; k++) {
             var T = (lo + hi) / 2, give = 0, need = 0;
-            vs.forEach(function (v) { var t = Math.min(T, v.cap * FILL); give += Math.max(0, v.res[r] - t); need += Math.max(0, t - v.res[r] - v.inc[r]); });
+            vs.forEach(function (v) { var t = Math.min(T, v.cap * FILL); var d = v.res[r] + v.inc[r] - t; if (d > 0) give += d; else need -= d; });
             if (give > need) lo = T; else hi = T;
         }
         return Math.floor(lo);
@@ -139,12 +139,15 @@
             var o = { v: v, free: v.mer, give: zero(), need: zero(), goal: zero(), out: zero(), in: zero(), done: false };
             RES.forEach(function (r) {
                 o.goal[r] = Math.floor(Math.min(T[r], v.cap * FILL));
-                o.give[r] = Math.max(0, v.res[r] - o.goal[r]);
+                o.give[r] = Math.min(v.res[r], Math.max(0, v.res[r] + v.inc[r] - o.goal[r]));
                 o.need[r] = Math.max(0, o.goal[r] - v.res[r] - v.inc[r]);
             });
             o.min = Math.max(CARRY, Math.min(small, sum(o.goal) * 0.25));
             return o;
         });
+        /* Bedarf, für den der Überschuss selbst noch unterwegs ist – den kann im Moment niemand liefern */
+        var later = 0;
+        RES.forEach(function (r) { var g = 0, k = 0; w.forEach(function (o) { g += o.give[r]; k += o.need[r]; }); later += Math.max(0, k - g); });
         function lack(o) { var m = 0; RES.forEach(function (r) { if (o.goal[r]) m = Math.max(m, o.need[r] / o.goal[r]); }); return m; }
         for (;;) {
             var d = null, dl = 0;
@@ -165,7 +168,7 @@
             RES.forEach(function (r) { best.give[r] -= bq[r]; best.out[r] += bq[r]; d.need[r] -= bq[r]; d.in[r] += bq[r]; });
             list.push({ from: best.v, to: d.v, res: bq, mer: mer, dist: Math.hypot(best.v.x - d.v.x, best.v.y - d.v.y), st: '' });
         }
-        return { T: T, list: list, w: w };
+        return { T: T, list: list, w: w, later: later };
     }
 
     /* ================= Laden ================= */
@@ -249,7 +252,7 @@
         '#sw .foot{display:flex;align-items:center;gap:12px;position:sticky;bottom:0;background:linear-gradient(180deg,rgba(11,11,16,0),#0B0B10 30%);padding:18px 0 4px}#sw .foot span{color:var(--muted);font-size:12.5px}' +
         '#sw .go{flex:none;font:600 15px Inter,sans-serif;padding:11px 0;width:210px;border-radius:11px;border:1px solid var(--gold);color:#1A1206;background:linear-gradient(180deg,var(--goldhi),var(--gold) 60%,var(--bronze));box-shadow:inset 0 1px 0 rgba(255,255,255,.25);cursor:pointer}#sw .go:hover{filter:brightness(1.08)}#sw .go.dim{opacity:.75}' +
         '#sw button:focus-visible{outline:2px solid var(--goldhi);outline-offset:2px}' +
-        '#sw .msg{padding:26px 4px;color:var(--muted)}#sw .msg b{display:block;color:var(--ink);font-size:16px;margin-bottom:4px}#sw .warn{color:var(--badt);font-size:12.5px;margin:0 0 10px}' +
+        '#sw .msg{padding:26px 4px;color:var(--muted)}#sw .msg b{display:block;color:var(--ink);font-size:16px;margin-bottom:4px}#sw .note{color:var(--muted);font-size:12.5px;margin:0 0 10px}#sw .warn{color:var(--badt);font-size:12.5px;margin:0 0 10px}' +
         '#sw-toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);max-width:90vw;background:#232129;border:1px solid rgba(217,164,65,.30);color:#F7F1E7;padding:10px 16px;border-radius:12px;font:13px Inter,sans-serif;z-index:100000}' +
         '@media(max-width:640px){#sw{padding:0}#sw .w{border-radius:0;min-height:100%}#sw .top,#sw .body{padding-left:12px;padding-right:12px}#sw .cards{gap:6px}#sw .card{padding:9px 8px}#sw .card b{font-size:16px}#sw .card small{font-size:11px}#sw .k{font-size:11px;gap:2px;letter-spacing:-.01em}' +
         '#sw .r{grid-template-columns:minmax(0,1fr) 14px minmax(0,1fr);padding:10px 12px}#sw .r .q{grid-column:1/-1}#sw .r .d,#sw .n i{display:none}#sw .r.v{grid-template-columns:minmax(0,1fr)}#sw .foot{padding-bottom:calc(8px + env(safe-area-inset-bottom))}#sw .foot span{display:none}#sw .go{width:100%}}';
@@ -288,21 +291,24 @@
         var h = '<div class="cards">' + RES.map(function (r) {
             var have = 0, inc = 0; V.forEach(function (v) { have += v.res[r]; inc += v.inc[r]; });
             function row(l, n, c, t) { return '<div class="k ' + (c || '') + '" title="' + t + '"><span>' + l + '</span><em>' + n + '</em></div>'; }
-            return '<div class="card"><small>' + icon(r) + RES_DE[r] + ' gesamt</small><b>' + fmt(have) + '</b>' +
-                row('unterwegs', inc ? '+' + fmt(inc) : '0', '', 'Eingehende Transporte, im Gesamtwert nicht enthalten') +
-                row('Ø jetzt', fmt(have / V.length), '', 'Durchschnitt je Dorf, ohne Transporte unterwegs') +
+            return '<div class="card"><small>' + icon(r) + RES_DE[r] + ' gesamt</small><b>' + fmt(have + inc) + '</b>' +
+                row('unterwegs', fmt(inc), '', 'Eingehende Transporte, im Gesamtwert enthalten') +
+                row('Ø jetzt', fmt((have + inc) / V.length), '', 'Durchschnitt je Dorf, mit Transporten unterwegs') +
                 row('Ø Ziel', fmt(P.T[r]), 'goal', 'Auf diesen Stand wird jedes Dorf gebracht; kleine Speicher höchstens bis 90 %') + '</div>';
         }).join('') + '</div>';
         /* Bedarf, der offen bleibt, weil Händler fehlen */
         var open = 0; P.w.forEach(function (o) { if (o.done) open += sum(o.need); });
         var w = warn.slice();
-        if (open) w.push(fmt(open) + ' Rohstoffe Bedarf bleiben offen: In den Dörfern mit Überschuss sind nicht genug Händler frei, oder es wären nur Kleinstmengen.');
+        var later = Math.min(open, P.later), stuck = open - later;
+        if (stuck >= CARRY) w.push(fmt(stuck) + ' Rohstoffe Bedarf bleiben offen: nicht genug freie Händler oder nur Kleinstmengen.');
+        var note = later >= CARRY ? fmt(later) + ' Rohstoffe lassen sich erst verteilen, wenn die Transporte unterwegs angekommen sind.' : '';
         h += '<div class="info"><div><b>' + L.length + '</b> ' + (L.length === 1 ? 'Transport' : 'Transporte') + '</div><div><b>' + fmt(act.reduce(function (a, t) { return a + sum(t.res); }, 0)) + '</b> Rohstoffe</div><div><b>' +
             fmt(act.reduce(function (a, t) { return a + t.mer; }, 0)) + '</b> Händler</div>' +
             '<div class="tabs"><button type="button" data-t="plan" class="' + (view === 'plan' ? 'on' : '') + '">Transporte</button><button type="button" data-t="vill" class="' + (view === 'vill' ? 'on' : '') + '">Dörfer danach</button></div></div>';
         h += w.map(function (t) { return '<div class="warn">' + esc(t) + '</div>'; }).join('');
+        if (note) h += '<div class="note">' + note + '</div>';
         if (view === 'vill') h += '<div class="list">' + villHtml() + '</div>';
-        else if (!L.length) h += '<div class="msg"><b>' + (open ? 'Gerade geht nichts' : 'Alles ausgeglichen') + '</b>' + (open ? 'Später nochmal öffnen, wenn Händler zurück sind.' : 'Kein Transport lohnt sich im Moment.') + '</div>';
+        else if (!L.length) h += '<div class="msg"><b>' + (open ? 'Gerade geht nichts' : 'Alles ausgeglichen') + '</b>' + (open ? 'Später nochmal öffnen, wenn Transporte angekommen oder Händler zurück sind.' : 'Kein Transport lohnt sich im Moment.') + '</div>';
         else h += '<div class="list">' + planHtml() + '</div>';
         if (L.length) h += '<div class="foot">' + (nx >= 0 || sending
             ? '<button type="button" class="go' + (sending ? ' dim' : '') + '" id="sw-go">Abschicken (' + (ok + fail + 1) + '/' + act.length + ')</button><span>oder Enter – je Klick ein Transport. Zeile antippen = auslassen.</span>'

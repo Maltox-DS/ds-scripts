@@ -1,5 +1,26 @@
 # ds-scripts
 
+## Steward by Maltox
+
+Gleicht Rohstoffe zwischen den eigenen Dörfern aus. Komplett selbst gebaut, **ohne Einstellungen**: antippen, Plan ansehen, abschicken.
+
+- **Zielstand je Rohstoff:** Steward sucht den Wert, bei dem Überschuss und Bedarf genau aufgehen. Kein Dorf wird über 90 % seines
+  Speichers geplant; was in kleine Speicher nicht passt, verteilt sich auf die anderen Dörfer.
+- **Unterwegs zählt mit:** Eingehende Transporte werden beim Empfänger eingerechnet, aber nie schon weiterverplant.
+- **Wenige Klicks:** Das Dorf mit dem größten Mangel ist zuerst dran, bevorzugt mit großen Ladungen aus der Nähe und vollen Händlern.
+  Holz, Lehm und Eisen gehen zusammen in einem Transport, Kleinstmengen fallen weg.
+- **Abschicken:** ein Klick (oder **Enter**) = ein Transport. Zeile antippen = auslassen. Fehlgeschlagene Transporte werden markiert.
+- **Dörfer danach:** zeigt je Dorf, wie es nach dem Ausgleich dasteht.
+- Es gilt die im Spiel gerade gewählte Dorfgruppe. Nichts läuft automatisch; beim Öffnen werden genau zwei Übersichten gelesen.
+
+**Schnellleiste (PC und Handy):**
+
+```
+javascript:$.getScript('https://maltox-ds.github.io/ds-scripts/steward.js');void 0;
+```
+
+**Voraussetzung:** Premium-Account (Produktions- und Transportübersicht).
+
 ## Raider by Maltox
 
 Neues Massen-Raubzug-Skript, komplett selbst gebaut und an **Sentinel** gebunden: Profile, Rückkehrzeiten, Einheiten

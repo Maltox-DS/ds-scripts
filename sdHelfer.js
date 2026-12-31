@@ -287,31 +287,67 @@
   }
 
   function makeAlloc(plan, vill) {
-    const pk = vill.map((v) => Object.assign({ vid: v.vid, spy: v.units.spy || 0 }, packagesOf(v, plan.types)));
-    const cap = pk.reduce((s, p) => s + p.res.reduce((a, r) => a + r.n, 0), 0);
+    // Jedes Dorf schickt in jedes Ziel: Die Pakete eines Ziels werden anteilig zur Stärke der Dörfer aufgeteilt
+    // (stärkeres Dorf = mehr Pakete), so verteilt sich die Deff breit. Ein Paket kommt trotzdem immer aus EINEM Dorf.
+    const pk = vill.map((v) => Object.assign({ vid: v.vid, spy: v.units.spy || 0 }, packagesOf(v, plan.types)))
+      .map((p) => Object.assign(p, { n: p.res.reduce((a, r) => a + r.n, 0) })).filter((p) => p.n > 0);
+    const cap = pk.reduce((s, p) => s + p.n, 0);
     const total = Math.min(plan.want == null ? cap : plan.want, cap, plan.targets.reduce((s, t) => s + t.open, 0));
     const shares = share(total, plan.targets);
-    const alloc = plan.targets.map(() => ({}));   // je Ziel: vid -> {einheit: anzahl}
-    const pool = [];                              // einzelne „Pakete“ je Dorf und Variante, in Seitenreihenfolge
-    pk.forEach((p) => p.res.forEach((r) => pool.push({ vid: p.vid, t: r.t, n: r.n })));
-    const spyLeft = {}; pk.forEach((p) => { spyLeft[p.vid] = p.spy; });
-    let pi = 0;
-    shares.forEach((s, ti) => {
-      let need = s;
-      while (need > 0 && pi < pool.length) {
-        const e = pool[pi], k = Math.min(e.n, need);
-        const a = alloc[ti][e.vid] || (alloc[ti][e.vid] = {});
-        for (const [u, per] of Object.entries(e.t)) {
-          if (OPTIONAL.has(u)) {
-            const sp = Math.min(spyLeft[e.vid] || 0, k * per);
-            spyLeft[e.vid] -= sp; a[u] = (a[u] || 0) + sp;
-          } else a[u] = (a[u] || 0) + k * per;
+    const left = {}; pk.forEach((p) => { left[p.vid] = p.n; });
+    const cnt = plan.targets.map(() => ({}));      // je Ziel: vid -> Anzahl Pakete
+    shares.forEach((sh, ti) => {
+      if (!sh) return;
+      const avail = pk.filter((p) => left[p.vid] > 0);
+      const sum = avail.reduce((s, p) => s + left[p.vid], 0);
+      if (!sum) return;
+      // Anteil nach verbleibender Stärke, abgerundet; Rest an die größten Nachkommastellen (mit Platz)
+      const ex = avail.map((p) => ({ p, x: sh * left[p.vid] / sum }));
+      let given = 0;
+      ex.forEach((e) => { const g = Math.min(Math.floor(e.x), left[e.p.vid]); cnt[ti][e.p.vid] = g; given += g; });
+      ex.sort((a, b) => (b.x - Math.floor(b.x)) - (a.x - Math.floor(a.x)));
+      let r = sh - given;
+      while (r > 0) {
+        let moved = false;
+        for (const e of ex) {
+          if (r <= 0) break;
+          if (cnt[ti][e.p.vid] < left[e.p.vid]) { cnt[ti][e.p.vid]++; r--; moved = true; }
         }
-        a._p = (a._p || 0) + k;
-        e.n -= k; need -= k;
-        if (!e.n) pi++;
+        if (!moved) break;
       }
+      ex.forEach((e) => { left[e.p.vid] -= cnt[ti][e.p.vid]; });
     });
+    // Pakete in Truppen umrechnen (je Dorf erst Variante 1, dann 2 …); Späher je Dorf gleichmäßig über die Ziele
+    const alloc = plan.targets.map(() => ({}));
+    for (const p of pk) {
+      const used = plan.targets.reduce((s, t, ti) => s + (cnt[ti][p.vid] || 0), 0);
+      if (!used) continue;
+      const res = p.res.map((r) => ({ t: r.t, n: r.n }));
+      const spyNeed = {};                         // Späher, die das Paket gern hätte
+      plan.targets.forEach((t, ti) => {
+        let k = cnt[ti][p.vid] || 0;
+        if (!k) return;
+        const a = alloc[ti][p.vid] = { _p: k };
+        spyNeed[ti] = 0;
+        for (const r of res) {
+          if (!k) break;
+          const m = Math.min(r.n, k);
+          for (const [u, per] of Object.entries(r.t)) {
+            if (OPTIONAL.has(u)) spyNeed[ti] += m * per;
+            else a[u] = (a[u] || 0) + m * per;
+          }
+          r.n -= m; k -= m;
+        }
+      });
+      // Späher anteilig: reicht es nicht für alle, bekommt jedes Ziel gleich viel Prozent
+      const want = Object.values(spyNeed).reduce((s, x) => s + x, 0);
+      if (!want) continue;
+      const f = Math.min(1, p.spy / want);
+      let rest = Math.min(p.spy, want);
+      const ids = Object.keys(spyNeed);
+      ids.forEach((ti) => { const g = Math.floor(spyNeed[ti] * f); if (g) alloc[ti][p.vid].spy = g; rest -= g; });
+      for (const ti of ids) { if (rest <= 0) break; const a = alloc[ti][p.vid]; if ((a.spy || 0) < spyNeed[ti]) { a.spy = (a.spy || 0) + 1; rest--; } }
+    }
     return { alloc, shares, cap, total };
   }
 

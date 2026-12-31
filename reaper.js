@@ -627,11 +627,13 @@ window.Reaper.Main = (function (Library, Translation) {
     load: function () {
       const url = this.url();
       this.ok = false;
+      this.stamp = '';
       if (!url) { this.status = ''; return Promise.resolve(); }
       const timeout = new Promise((res) => setTimeout(() => res(null), 3000));
       const ask = fetch(url, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
       return Promise.race([ask, timeout]).then((j) => {
         if (!j || !j.ok) {
+          this.stamp = 'keine Verbindung · lokal';
           this.status = 'Einstellungen: lokal (Sentinel nicht erreichbar)';
           return;
         }
@@ -643,9 +645,11 @@ window.Reaper.Main = (function (Library, Translation) {
           localStorage.setItem('reaper_options', JSON.stringify(Object.assign(cur, j.settings)));
           this.ok = true;
           const when = j.ts ? new Date(j.ts * 1000).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+          this.stamp = 'live' + (j.by || when ? ' · zuletzt ' + (j.by ? $('<div>').text(j.by).html() + ' ' : '') + when : '');
           this.status = 'Einstellungen von Sentinel' + (j.by || when ? ' · zuletzt geändert' + (j.by ? ' von ' + $('<div>').text(j.by).html() : '') + (when ? ' am ' + when : '') : '');
         } else {
           this.ok = true;
+          this.stamp = 'live · noch nichts gespeichert';
           this.status = 'Einstellungen von Sentinel · noch keine gespeichert – werden beim Planen übernommen';
         }
       });
@@ -793,7 +797,6 @@ window.Reaper.Main = (function (Library, Translation) {
   const initCollapsibles = function () {
     let $root = $('.fgx');
     if (!$root.length) return;
-    let isMobile = $('#mobileHeader').length > 0 || window.innerWidth <= 600;
 
     // [Maltox] Bereiche: nummerieren, hinzufügen, entfernen
     let renumber = () => {
@@ -807,56 +810,21 @@ window.Reaper.Main = (function (Library, Translation) {
       let $row = $(window.Reaper._zoneRow({ min: isNaN(from) ? 0 : from, max: '', time: '', timeFull: '' }));
       $root.find('.rp-zones').append($row);
       renumber();
-      update();
       $row.find('.zMax').trigger('focus');
     });
     $root.on('click', '.rp-x', function () {
       if ($root.find('.rp-zone').length > 1) $(this).closest('.rp-zone').remove();
       renumber();
-      update();
     });
     // „Gelbe sonst normal farmen“ ist egal, wenn Gelb ohnehin mit B läuft
     let syncLoss = () => {
       let y = $root.find('.optionLossesYellowB').prop('checked');
-      $root.find('.optionLosses').prop('disabled', y).closest('.fgx-check').css('opacity', y ? 0.5 : '');
+      $root.find('.optionLosses').prop('disabled', y).closest('.opt').toggleClass('off', !!y);
     };
     $root.on('change', '.optionLossesYellowB', syncLoss);
 
-    let update = () => {
-      let zones = $root.find('.rp-zone').map((i, el) => {
-        let v = (c) => String($(el).find(c).val() ?? '').trim();
-        return v('.zMax') === '' ? null : `${v('.zMin') || 0}–${v('.zMax')}`;
-      }).get();
-      let on = (sel) => $root.find(sel + ' input:checked').length;
-      let sums = {
-        general: $root.find('.optionGroup option:selected').text(),
-        zones: zones.length ? zones.join(' · ') + ' F' : 'keine',
-        opts: on('.fgx-card:has([data-fgx="opts"])') + ' aktiv',
-        loss: [
-          $root.find('.optionLossesYellowB').prop('checked') ? 'Gelb B' : $root.find('.optionLosses').prop('checked') ? 'Gelb A' : '',
-          $root.find('.optionLossesRedB').prop('checked') ? 'Rot B' : '',
-        ].filter(Boolean).join(' · ') || 'auslassen',
-      };
-      $root.find('.fgx-head[data-fgx]').each((i, el) => {
-        $(el).find('.fgx-sum').text(sums[$(el).data('fgx')] || '');
-      });
-    };
     renumber();
     syncLoss();
-    $root.on('input change', 'input, select', update);
-    update();
-
-    if (!isMobile) return;
-    $root.addClass('fgx-mobile');
-    // Farmvorlagen bleiben offen (klein + nützlich), der Rest startet eingeklappt
-    $root
-      .find('.fgx-head[data-fgx]')
-      .not('[data-fgx="tpl"]')
-      .closest('.fgx-card')
-      .addClass('fgx-closed');
-    $root.on('click', '.fgx-head[data-fgx]', function () {
-      $(this).closest('.fgx-card').toggleClass('fgx-closed');
-    });
   };
 
   const bindEventHandlers = function () {
@@ -964,163 +932,138 @@ window.Reaper.Main = (function (Library, Translation) {
                 let n = parseInt($(inp).val()) || 0;
                 let unit = ($(inp).attr('name') || '').trim().split('[')[0];
                 return n > 0 && unit
-                  ? `<span class="fgx-unit"><img src="${imgBase}unit/unit_${unit}.png" alt="${unit}">${n}</span>`
+                  ? `<span class="rp-u"><img src="${imgBase}unit/unit_${unit}.png" alt="${unit}">${n}</span>`
                   : null;
               })
               .get()
               .join('');
-            templatesHtml += `<div class="fgx-tpl"><span class="fgx-badge">${m[1].toUpperCase()}</span>${units || '<span class="fgx-empty">leer</span>'}</div>`;
+            templatesHtml += `<div class="row rp-tpl"><span class="prio">${m[1].toUpperCase()}</span>${units || '<span class="muted">leer</span>'}</div>`;
           });
         } catch (e) {
           templatesHtml = '';
         }
 
-        // [Maltox] Neues, mobilfreundliches Einstellungsfenster
-        let chk = (cls, on, label, hint = '', dot = '') => `
-          <label class="fgx-check">
-            <span class="rp-txt">${dot ? `<i class="rp-cdot rp-cdot-${dot}"></i>` : ''}<span><b>${label}</b>${hint ? `<small>${hint}</small>` : ''}</span></span>
-            <input type="checkbox" class="rp-switch ${cls}" ${on ? 'checked' : ''}>
+        // [Maltox] Einstellungsfenster im Aufbau der Sentinel-Seiten (wie Raider)
+        let opt = (cls, on, label, hint = '', dot = '') => `
+          <label class="opt">
+            <span class="t">${dot ? `<i class="rp-cdot rp-cdot-${dot}"></i>` : ''}${label}${hint ? `<div>${hint}</div>` : ''}</span>
+            <input type="checkbox" class="sw ${cls}" ${on ? 'checked' : ''}>
           </label>`;
         let num = (cls, val, ph = '') =>
-          `<input type="text" inputmode="decimal" autocomplete="off" class="fgx-num ${cls}" value="${val ?? ''}" placeholder="${ph}">`;
+          `<input type="text" inputmode="decimal" autocomplete="off" class="n ${cls}" value="${val ?? ''}" placeholder="${ph}">`;
         let zoneRow = (z) => `
-          <div class="rp-zone">
-            <span class="rp-zn"></span>
-            <span class="rp-zf"><small>Felder</small><span class="fgx-range">${num('zMin', z.min ?? 0, '0')}<em>–</em>${num('zMax', z.max ?? '', 'bis')}</span></span>
-            <span class="rp-zf"><small>Abstand</small><span class="fgx-range">${num('zTime', z.time ?? '', '0')}<em>min</em></span></span>
-            <span class="rp-zf"><small>volle Beute</small><span class="fgx-range">${num('zFull', z.timeFull ?? '', '–')}<em>min</em></span></span>
-            <button type="button" class="rp-x" title="Bereich entfernen">×</button>
+          <div class="card rp-zone">
+            <div class="row">
+              <span class="prio rp-zn"></span>
+              <span class="rp-zt">Felder</span>
+              ${num('zMin', z.min ?? 0, '0')}<span class="muted">–</span>${num('zMax', z.max ?? '', 'bis')}
+              <button type="button" class="icon rp-x" title="Bereich löschen">✕</button>
+            </div>
+            <div class="rp-zg">
+              <label><span class="lbl">Abstand</span><span class="row">${num('zTime', z.time ?? '', '0')}<span class="muted">min</span></span></label>
+              <label><span class="lbl">bei voller Beute</span><span class="row">${num('zFull', z.timeFull ?? '', '–')}<span class="muted">min</span></span></label>
+            </div>
           </div>`;
         window.Reaper._zoneRow = zoneRow;
 
         return `<style>
-          /* Reaper – Sentinel-Optik (dunkel, Messing-Akzent) */
-          #popup_box_Reaper{width:520px!important;max-width:96vw!important;box-sizing:border-box;
-            background:#0E1621!important;border:1px solid #2C3F56!important;border-radius:14px!important;
-            box-shadow:0 12px 40px rgba(0,0,0,.55)!important;}
-          #popup_box_Reaper .popup_box_content{padding:14px!important;background:transparent!important;}
+          /* Reaper – Aufbau und Farben wie die Sentinel-Seiten */
+          #popup_box_Reaper{width:540px!important;max-width:96vw!important;box-sizing:border-box;
+            background:#0E1621!important;border:1px solid #2C3F56!important;border-radius:14px!important;box-shadow:0 12px 40px rgba(0,0,0,.55)!important;}
+          #popup_box_Reaper .popup_box_content{padding:14px 14px 16px!important;background:transparent!important;}
           #popup_box_Reaper .popup_box_close{filter:invert(1) brightness(1.6);}
-          .fgx{--bg:#0E1621;--paper:#162231;--paper-2:#1B2A3C;--ink:#E8EDF3;--muted:#93A3B8;--line:#243447;--line-2:#2C3F56;
-            --brass:#F2B13C;--brass-ink:#1A1205;--brass-soft:rgba(242,177,60,.14);--ok:#5BC98A;--bad:#FF6B5E;
-            font:13px/1.4 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;text-align:left;color:var(--ink);font-variant-numeric:tabular-nums;}
+          .fgx{--bg:#0E1621;--paper:#162231;--paper-2:#1B2A3C;--ink:#E8EDF3;--muted:#93A3B8;--sub:#B7C4D4;--line:#243447;--line-2:#2C3F56;
+            --brass:#F2B13C;--brass-ink:#1A1205;--brass-soft:rgba(242,177,60,.14);--ok:#5BC98A;--bad:#FF6B5E;--bad-soft:rgba(255,107,94,.14);
+            font:15px/1.4 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;color:var(--ink);text-align:left;}
           .fgx *{box-sizing:border-box;}
-          .fgx h3{margin:0 0 12px;font:700 20px "Space Grotesk",Inter,system-ui,sans-serif;letter-spacing:-.01em;color:#fff;display:flex;align-items:center;gap:8px;}
-          .fgx h3 .rp-dot{width:10px;height:10px;border-radius:50%;background:var(--brass);box-shadow:0 0 0 4px var(--brass-soft);}
-          .fgx-sub{display:none;}
-          .fgx-card{background:var(--paper);border:1px solid var(--line);border-radius:12px;margin-bottom:10px;overflow:hidden;}
-          .fgx-head{padding:9px 12px;font:600 14px "Space Grotesk",Inter,sans-serif;color:#B7C4D4;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:8px;}
-          .fgx-head span{font:400 12px Inter,sans-serif;color:var(--muted);}
-          .fgx-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;border-top:1px solid var(--line);flex-wrap:wrap;}
-          .fgx-head + .fgx-row,.fgx-head + .fgx-check{border-top:0;}
-          .fgx-hint{display:block;font-size:11px;color:var(--muted);}
-          .fgx-sum{display:none;margin-left:auto;}
-          .fgx-mobile .fgx-sum{display:inline;}
-          .fgx-mobile .fgx-head{cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;padding:12px;}
-          .fgx-mobile .fgx-head::after{content:'▾';margin-left:6px;font-size:13px;color:var(--muted);}
-          .fgx-mobile .fgx-closed .fgx-head{border-bottom:0;}
-          .fgx-mobile .fgx-closed .fgx-head::after{content:'▸';}
-          .fgx-mobile .fgx-closed > :not(.fgx-head){display:none!important;}
-          .fgx-label{flex:1 1 140px;}
-          .fgx-range{display:flex;align-items:center;gap:6px;}
-          .fgx-range em{font-style:normal;color:var(--muted);}
-          .fgx-num{width:60px;padding:7px 8px;font:500 14px Inter,sans-serif;text-align:center;border:1px solid var(--line-2);border-radius:8px;background:var(--paper-2);color:var(--ink);}
-          .fgx-num:focus{outline:2px solid var(--brass);outline-offset:1px;}
-          .fgx select{max-width:100%;padding:7px 8px;font:14px Inter,sans-serif;border-radius:8px;background:var(--paper-2);color:var(--ink);border:1px solid var(--line-2);}
-          .fgx-check{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-top:1px solid var(--line);cursor:pointer;}
-          .fgx-check input:not(.rp-switch){width:18px;height:18px;margin:1px 0 0;flex:0 0 auto;accent-color:var(--brass);}
-          .fgx-check b{font-weight:500;display:block;color:var(--ink);}
-          .fgx-check small{display:block;color:var(--muted);font-size:11px;margin-top:2px;}
-          .fgx-tpls{padding:8px 12px;display:flex;flex-direction:column;gap:6px;}
-          .fgx-tpl{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;font-size:12px;}
-          .fgx-badge{display:inline-block;width:22px;height:22px;line-height:22px;text-align:center;border-radius:6px;background:var(--brass);color:var(--brass-ink);font:700 12px "Space Grotesk",sans-serif;}
-          .fgx-unit{display:inline-flex;align-items:center;gap:3px;color:var(--ink);}
-          .fgx-unit img{width:16px;height:16px;}
-          .fgx-empty{color:var(--muted);font-style:italic;}
-          .fgx .optionButton{display:block;width:100%;min-height:44px;padding:10px 14px;margin-top:6px;border:0!important;border-radius:10px!important;
-            background:var(--brass)!important;color:var(--brass-ink)!important;font:600 15px Inter,sans-serif!important;text-shadow:none!important;box-shadow:none!important;cursor:pointer;}
-          .fgx .info_box{background:#2A1716!important;border:1px solid #5C2A26!important;color:#E6B3AE!important;border-radius:12px;}
-          .fgx h3 .rp-by{font:400 13px Inter,sans-serif;color:var(--muted);}
-          .rp-sync{display:inline-flex;align-items:center;gap:6px;margin:-4px 0 12px;padding:4px 10px;border-radius:999px;
-            background:var(--paper);border:1px solid var(--line);font-size:12px;color:var(--muted);}
-          .rp-sync i{width:7px;height:7px;border-radius:50%;background:var(--muted);}
-          .rp-sync.on i{background:var(--ok);box-shadow:0 0 0 3px rgba(91,201,138,.18);}
-          .fgx-check{justify-content:space-between;align-items:center;}
-          .rp-txt{display:flex;align-items:flex-start;gap:10px;}
-          .rp-cdot{flex:0 0 auto;width:10px;height:10px;border-radius:50%;margin-top:4px;}
-          .rp-cdot-yellow{background:#F0A63A;} .rp-cdot-red{background:var(--bad);}
-          .fgx-check input.rp-switch{appearance:none;-webkit-appearance:none;width:38px!important;height:22px!important;margin:0;flex:0 0 auto;
-            border-radius:999px;background:var(--line-2);position:relative;cursor:pointer;transition:background .15s;}
-          .fgx-check input.rp-switch::after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;
-            background:#C9D3DF;transition:transform .15s;}
-          .fgx-check input.rp-switch:checked{background:var(--brass);}
-          .fgx-check input.rp-switch:checked::after{transform:translateX(16px);background:var(--brass-ink);}
-          .fgx-check input.rp-switch:disabled{opacity:.35;cursor:default;}
-          .rp-sec{padding:8px 12px 2px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);border-top:1px solid var(--line);}
-          .fgx-head + .rp-sec{border-top:0;}
-          .rp-zones{padding:4px 0;}
-          .rp-zone{display:grid;grid-template-columns:24px 1.3fr 1fr 1fr 28px;align-items:end;gap:8px;padding:8px 12px;border-top:1px solid var(--line);}
-          .rp-zone:first-child{border-top:0;}
-          .rp-zn{align-self:center;width:22px;height:22px;line-height:22px;text-align:center;border-radius:6px;background:var(--paper-2);
-            border:1px solid var(--line-2);font:600 12px "Space Grotesk",sans-serif;color:var(--brass);}
-          .rp-zf small{display:block;font-size:11px;color:var(--muted);margin-bottom:3px;}
-          .rp-zf .fgx-num{width:52px;}
-          .rp-x{align-self:center;width:28px;height:28px;border-radius:8px;border:1px solid var(--line-2);background:transparent;color:var(--muted);
-            font:16px/1 Inter,sans-serif;cursor:pointer;padding:0;}
-          .rp-x:hover{color:var(--bad);border-color:var(--bad);}
-          .rp-add{display:block;width:calc(100% - 24px);margin:4px 12px 12px;padding:8px;border-radius:10px;border:1px dashed var(--line-2);
-            background:transparent;color:var(--brass);font:500 13px Inter,sans-serif;cursor:pointer;}
-          .rp-add:hover{border-color:var(--brass);background:var(--brass-soft);}
-          .rp-zhint{padding:0 12px 10px;font-size:11px;color:var(--muted);}
-          @media (max-width:480px){
-            .rp-zone{grid-template-columns:24px 1fr 1fr 28px;}
-            .rp-zone .rp-zf:nth-child(2){grid-column:2 / 4;grid-row:1;}
-            .rp-zone .rp-zf:nth-child(3){grid-column:2;grid-row:2;}
-            .rp-zone .rp-zf:nth-child(4){grid-column:3;grid-row:2;}
-            .rp-zone .rp-x{grid-column:4;grid-row:1;}
-            .rp-zf .fgx-num{width:60px;}
-            .fgx{font-size:14px;}
-            .fgx-num{width:66px;font-size:16px;}
-            .fgx-check input:not(.rp-switch){width:22px;height:22px;}
-          }
+          .fgx a{color:var(--brass);text-decoration:none;}
+          .fgx .brand{display:flex;align-items:center;gap:10px;padding:0 2px 4px;}
+          .fgx .brand h1{margin:0;font:700 21px "Space Grotesk",Inter,sans-serif;letter-spacing:-.01em;color:var(--ink);}
+          .fgx .brand h1 span{color:var(--brass);}
+          .fgx .stamp{margin-left:auto;font-size:12px;color:var(--muted);text-align:right;line-height:1.35;}
+          .fgx .live{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ok);margin-right:5px;vertical-align:middle;}
+          .fgx .live.off{background:var(--bad);}
+          .fgx section{margin-top:18px;}
+          .fgx section > h2{font:600 15px "Space Grotesk",Inter,sans-serif;letter-spacing:-.01em;color:var(--sub);margin:0 2px 8px;display:flex;align-items:baseline;gap:8px;
+            background:none;border:0;padding:0;}
+          .fgx section > h2 small{font:400 12px Inter,sans-serif;color:var(--muted);}
+          .fgx .card{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:12px 13px;margin-bottom:10px;}
+          .fgx .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+          .fgx .lbl{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:12px 0 6px;}
+          .fgx .card > .lbl:first-child{margin-top:0;}
+          .fgx .muted{color:var(--muted);font-size:12px;}
+          .fgx input.n,.fgx select{font:15px Inter,sans-serif;background:var(--paper-2);color:var(--ink);border:1px solid var(--line-2);
+            border-radius:8px;padding:6px 9px;min-height:36px;margin:0;}
+          .fgx input.n{width:64px;text-align:right;}
+          .fgx input.n::placeholder{color:#5d6b7c;}
+          .fgx select{width:100%;}
+          .fgx input.n:focus,.fgx select:focus{outline:none;border-color:var(--brass);}
+          .fgx .prio{font:600 12px "Space Grotesk",sans-serif;color:var(--brass);background:var(--brass-soft);border-radius:999px;padding:2px 8px;}
+          .fgx .icon{background:none;border:0;color:var(--muted);cursor:pointer;font-size:16px;padding:4px 6px;border-radius:6px;margin-left:auto;}
+          .fgx .icon:hover{background:var(--paper-2);color:var(--ink);}
+          .fgx .btn{font:600 14px Inter,sans-serif;padding:9px 14px;min-height:38px;border-radius:10px;border:0;background:var(--brass);color:var(--brass-ink);
+            cursor:pointer;text-shadow:none;box-shadow:none;background-image:none;}
+          .fgx .btn.ghost{background:var(--paper-2);color:var(--ink);border:1px solid var(--line-2);}
+          .fgx .btn.sm{padding:5px 10px;min-height:30px;font-size:13px;}
+          .fgx .optionButton{display:block;width:100%;min-height:44px;font-size:15px;margin-top:16px;}
+          .fgx .opt{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--line);cursor:pointer;}
+          .fgx .opt:first-child{padding-top:0;} .fgx .opt:last-child{border-bottom:0;padding-bottom:0;}
+          .fgx .opt .t{font-size:14px;} .fgx .opt .t div{font-size:12px;color:var(--muted);margin-top:2px;}
+          .fgx input.sw{appearance:none;-webkit-appearance:none;width:40px;height:23px;border-radius:999px;background:var(--line-2);position:relative;
+            cursor:pointer;flex:none;margin:0;border:0;transition:background .15s;}
+          .fgx input.sw::after{content:"";position:absolute;top:3px;left:3px;width:17px;height:17px;border-radius:50%;background:var(--muted);transition:.15s;}
+          .fgx input.sw:checked{background:var(--brass);} .fgx input.sw:checked::after{left:20px;background:var(--brass-ink);}
+          .fgx .opt.off{opacity:.45;cursor:default;} .fgx .opt.off input.sw{cursor:default;}
+          .fgx .rp-cdot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;vertical-align:1px;}
+          .fgx .rp-cdot-yellow{background:#F0A63A;} .fgx .rp-cdot-red{background:var(--bad);}
+          .fgx .rp-tpl + .rp-tpl{margin-top:8px;}
+          .fgx .rp-u{display:inline-flex;align-items:center;gap:4px;background:var(--bg);border:1px solid var(--line-2);border-radius:9px;padding:3px 9px 3px 6px;font-size:13px;}
+          .fgx .rp-u img{width:16px;height:16px;}
+          .fgx .rp-zt{font-size:14px;margin-left:2px;}
+          .fgx .rp-zg{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px;}
+          .fgx .rp-zg .lbl{margin-top:10px;}
+          .fgx .rp-zg input.n{width:84px;}
+          .fgx .info_box{background:var(--bad-soft)!important;border:1px solid #5C2A26!important;color:#FF8B80!important;border-radius:12px;}
         </style>
         <div class="fgx">
-          <h3><span class="rp-dot"></span>Reaper <span class="rp-by">by Maltox</span></h3>
-          ${settingsSync.status ? `<div class="rp-sync ${settingsSync.ok ? 'on' : ''}"><i></i>${settingsSync.status}</div>` : ''}
+          <div class="brand">
+            <h1><span>⚔</span> Reaper</h1>
+            <div class="stamp">${settingsSync.stamp ? `<span class="live${settingsSync.ok ? '' : ' off'}"></span>${settingsSync.stamp}<br>` : ''}by Maltox</div>
+          </div>
           <div class="optionsContent">
             ${checkboxError || templateError
-              ? `<div class="info_box" style="line-height:15px;font-size:10px;text-align:left;margin-bottom:8px;"><p style="margin:0 5px;">${t.options.warning}<br><img src="${t.options.filterImage}" style="width:100%;"></p></div>`
+              ? `<div class="info_box" style="line-height:15px;font-size:10px;text-align:left;margin-top:12px;"><p style="margin:0 5px;">${t.options.warning}<br><img src="${t.options.filterImage}" style="width:100%;"></p></div>`
               : ``}
-            <div class="fgx-card">
-              <div class="fgx-head" data-fgx="general">Allgemein<span class="fgx-sum"></span></div>
-              <div class="fgx-row">
-                <span class="fgx-label">Gruppe</span>
-                <span>${groupSelect}</span>
+            <section>
+              <h2>Allgemein</h2>
+              <div class="card">
+                <span class="lbl">Dorfgruppe</span>
+                ${groupSelect}
+                ${templatesHtml ? `<span class="lbl">Farmvorlagen</span>${templatesHtml}` : ''}
               </div>
-            </div>
-            ${templatesHtml
-              ? `<div class="fgx-card"><div class="fgx-head" data-fgx="tpl">Farmvorlagen<span class="fgx-sum"></span></div><div class="fgx-tpls">${templatesHtml}</div></div>`
-              : ''}
-            <div class="fgx-card">
-              <div class="fgx-head" data-fgx="zones">Bereiche<span class="fgx-sum"></span></div>
+            </section>
+            <section>
+              <h2>Bereiche <small>Abstand = Minuten zwischen zwei Angriffen aufs selbe Dorf</small></h2>
               <div class="rp-zones">${options.zones.map(zoneRow).join('')}</div>
-              <button type="button" class="rp-add">+ Bereich hinzufügen</button>
-              <div class="rp-zhint">Abstand = Minuten zwischen zwei Angriffen auf dasselbe Dorf. „volle Beute“ leer = wie Abstand.</div>
-            </div>
-            <div class="fgx-card">
-              <div class="fgx-head" data-fgx="opts">Vorlagen<span class="fgx-sum"></span></div>
-              ${chk('optionUseC', options.optionUseC, 'Vorlage C nutzen', 'Wo ein Späherbericht da ist: genau die Truppen für die gespähte Beute')}
-              ${chk('optionMaxloot', options.optionMaxloot, 'Vorlage B bei voller Beute', 'Letzter Angriff hat alles mitgenommen')}
-              ${chk('optionBigLoot', options.optionBigLoot, 'Vorlage B bei viel Beute', 'Laut Späherbericht mehr als das 1,5-Fache der Tragkraft von A')}
-              ${game_data.market == 'nl'
-                ? chk('optionNewbarbs', options.optionNewbarbs, t.options.newbarbs)
-                : ''}
-            </div>
-            <div class="fgx-card">
-              <div class="fgx-head" data-fgx="loss">Verluste<span class="fgx-sum"></span></div>
-              ${chk('optionLossesYellowB', options.optionLossesYellowB, 'Gelber Bericht → Vorlage B', 'Teilverluste: mit B statt A/C angreifen', 'yellow')}
-              ${chk('optionLosses', options.optionLosses, 'Gelbe sonst normal farmen', 'Ohne B: gelbe Dörfer nicht aussortieren, sondern mit A/C', 'yellow')}
-              ${chk('optionLossesRedB', options.optionLossesRedB, 'Roter Bericht → Vorlage B', 'Alles verloren: mit B angreifen. Aus = rote Dörfer auslassen', 'red')}
-            </div>
+              <button type="button" class="btn sm ghost rp-add">+ Bereich</button>
+            </section>
+            <section>
+              <h2>Vorlagen</h2>
+              <div class="card">
+                ${opt('optionUseC', options.optionUseC, 'Vorlage C nutzen', 'Wo ein Späherbericht da ist: genau die Truppen für die gespähte Beute')}
+                ${opt('optionMaxloot', options.optionMaxloot, 'Vorlage B bei voller Beute', 'Letzter Angriff hat alles mitgenommen')}
+                ${opt('optionBigLoot', options.optionBigLoot, 'Vorlage B bei viel Beute', 'Laut Späherbericht mehr als das 1,5-Fache der Tragkraft von A')}
+                ${game_data.market == 'nl' ? opt('optionNewbarbs', options.optionNewbarbs, t.options.newbarbs) : ''}
+              </div>
+            </section>
+            <section>
+              <h2>Verluste</h2>
+              <div class="card">
+                ${opt('optionLossesYellowB', options.optionLossesYellowB, 'Gelber Bericht → Vorlage B', 'Teilverluste: mit B statt A/C angreifen', 'yellow')}
+                ${opt('optionLosses', options.optionLosses, 'Gelbe sonst normal farmen', 'Ohne B: nicht aussortieren, sondern mit A/C', 'yellow')}
+                ${opt('optionLossesRedB', options.optionLossesRedB, 'Roter Bericht → Vorlage B', 'Alles verloren: mit B angreifen. Aus = rote Dörfer auslassen', 'red')}
+              </div>
+            </section>
             <input type="button" class="btn optionButton" value="Farms planen">
           </div>
         </div>`;
@@ -1157,8 +1100,8 @@ window.Reaper.Main = (function (Library, Translation) {
       .reaperContent{--paper:#162231;--paper-2:#1B2A3C;--ink:#E8EDF3;--muted:#93A3B8;--line:#243447;--line-2:#2C3F56;--brass:#F2B13C;--brass-ink:#1A1205;
         background:#0E1621;color:var(--ink);border:1px solid var(--line-2);border-radius:14px;padding:12px;margin:0 0 12px;
         font:13px/1.4 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;}
-      .reaperContent h4{margin:0 0 10px;font:700 18px "Space Grotesk",Inter,sans-serif;color:#fff;display:flex;align-items:center;gap:8px;background:none;border:0;padding:0;}
-      .reaperContent h4 i{width:9px;height:9px;border-radius:50%;background:var(--brass);box-shadow:0 0 0 4px rgba(242,177,60,.14);}
+      .reaperContent h4{margin:0 0 10px;font:700 21px "Space Grotesk",Inter,sans-serif;color:var(--ink);display:flex;align-items:center;gap:8px;background:none;border:0;padding:0;}
+      .reaperContent h4 span{color:var(--brass);} .reaperContent h4 small{font:400 12px Inter,sans-serif;color:var(--muted);margin-left:auto;}
       .rp-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(72px,1fr));gap:8px;margin-bottom:10px;}
       .rp-tile{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:9px 11px;line-height:1.25;}
       .rp-tile .k{font-size:12px;color:#B7C4D4;}
@@ -1177,7 +1120,7 @@ window.Reaper.Main = (function (Library, Translation) {
       .rp-list td.f{text-align:center;width:48px;}
       .rp-list td.d{color:var(--muted);white-space:nowrap;}
     </style>`;
-    let html = `<div class="reaperContent">${css}<h4><i></i>Reaper <span style="font:400 12px Inter,sans-serif;color:#93A3B8;">by Maltox</span></h4>
+    let html = `<div class="reaperContent">${css}<h4><span>⚔</span> Reaper <small>by Maltox</small></h4>
       <div class="rp-tiles">
         <div class="rp-tile"><div class="k">Farms</div><b>${plan.counter}</b></div>
         <div class="rp-tile"><div class="k">Dörfer</div><b>${st.targets || 0}</b></div>

@@ -444,6 +444,17 @@
   }
 
 
+  // Haken eines Dorfs: Das Spiel zeigt die Eingabefelder nur, wenn die Zeile die Klasse „selected“ hat. Setzt ein anderes
+  // Skript den Haken ohne Klick, fehlt sie – dann stehen dort nur die Bestände, obwohl der Haken sitzt.
+  function setRow(v, on) {
+    setChecked(v.cb, on);
+    const tr = v.row;
+    if (!tr || !tr.classList.contains("call-village") || tr.classList.contains("selected") === on) return;
+    v.cb.click(); v.cb.click();                   // aus und wieder an, damit das Spiel selbst umschaltet
+    if (v.cb.checked !== on) v.cb.checked = on;
+    tr.classList.toggle("selected", on);
+  }
+
   function packagesOf(v, types, res) {
     // Pakete je Variante aus EINEM Dorf (erst Dual, dann Flex); Reserve bleibt stehen; Späher zählen nicht mit
     const left = {}, out = [];
@@ -649,7 +660,7 @@
     Object.values(mine).forEach((x) => Object.keys(x).forEach((u) => { if (u !== "_p" && x[u] > 0) used.add(u); }));
     const tick = () => {
       for (const [u, hc] of Object.entries(HEAD_CB)) setChecked(hc, used.has(u));
-      for (const v of vill) setChecked(v.cb, !!(mine[v.vid] && mine[v.vid]._p));
+      for (const v of vill) setRow(v, !!(mine[v.vid] && mine[v.vid]._p));
     };
     const apply = () => {
       let pk = 0, nv = 0, spy = 0, miss = 0;
@@ -666,7 +677,23 @@
       }
       return { pk, nv, spy, miss, list };
     };
-    setTimeout(() => { tick(); setTimeout(finish, 250); }, 900);     // nach anderen Skripten (z. B. MoleBot)
+    // Ändert ein anderes Skript (z. B. MoleBot) die Auswahl später noch, wird sie wiederhergestellt –
+    // aber nur, solange der Spieler selbst nichts auf der Seite angefasst hat.
+    let touched = false;
+    const intact = () => vill.every((v) => {
+      const x = mine[v.vid] || {}, on = !!x._p;
+      if (v.cb && v.cb.checked !== on) return false;
+      if (v.row && v.row.classList.contains("call-village") && v.row.classList.contains("selected") !== on) return false;
+      return !on || Object.entries(v.cells).every(([u, td]) => {
+        const inp = td.querySelector('input:not([type="checkbox"])');
+        return !inp || inp.disabled || (parseInt(inp.value, 10) || 0) === Math.min(x[u] || 0, v.units[u] || 0);
+      });
+    });
+    const recheck = () => { if (!touched && !intact()) { tick(); apply(); } };
+    for (const ev of ["pointerdown", "keydown"]) document.addEventListener(ev, (e) => {
+      if (e.isTrusted && !(e.target.closest && e.target.closest(".sdh-box"))) touched = true;
+    }, true);
+    setTimeout(() => { tick(); setTimeout(() => { finish(); [700, 2000, 4000].forEach((ms) => setTimeout(recheck, ms)); }, 250); }, 900);     // nach anderen Skripten
     function finish() {
       const r = apply();
       const sum = cur.shares ? cur.shares.reduce((s, x) => s + x, 0) : 0;

@@ -45,6 +45,17 @@ Stammesdeff aus dem Stammesforum verschicken (SD-Thread mit Tabelle „ID · Dor
 Ab Version 2.0 ist das nur ein Lader: Neue Stände kommen von selbst (spätestens nach 5 Minuten), Tampermonkey muss nicht mehr aktualisiert werden.
 Beim ersten Mal im Browser **Pop-ups für die-staemme.de erlauben**, sonst geht nur der erste Tab auf.
 
+**Handy / Stämme-App (Schnellleiste):** Ziele werden nacheinander abgearbeitet statt in Tabs.
+
+```
+javascript:window.sdhSeq=1;$.getScript('https://maltox-ds.github.io/ds-scripts/sdHelfer.js');void 0;
+```
+
+1. Im SD-Thread die Schnellleiste antippen → Anzahl eingeben → **Los – Ziele nacheinander**.
+2. Auf der Massen-Unterstützung die Schnellleiste antippen → Truppen sind vorausgewählt → abschicken.
+3. Nach dem Neuladen wieder antippen → **Nächstes Ziel** (Ziele ohne Pakete werden übersprungen). Am Ende **Fertig** stellt die Gruppe zurück.
+   Wechselt das Skript die Gruppe, lädt die Seite neu – dann einfach nochmal antippen.
+
 ## Mass Scavenge Extended by Maltox
 
 Massen-Raubzug für Die Stämme mit **eigener Berechnung**. Entstanden als Erweiterung für das Massenraubzug-Skript

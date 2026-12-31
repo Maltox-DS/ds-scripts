@@ -27,6 +27,8 @@
     [/ramm/i, "ram"], [/katapult|kata/i, "catapult"], [/paladin/i, "knight"],
   ];
   const OPTIONAL = new Set(["spy"]);
+  // Handy/App: Aufruf über die Schnellleiste (window.sdhSeq = 1) → Ziele nacheinander statt Tabs
+  const SEQ = !!window.sdhSeq;
   const NAME = { spear: "Speer", sword: "Schwert", axe: "Axt", archer: "Bogen", spy: "Späher", light: "LKav", marcher: "BB", heavy: "SKav", ram: "Rammen", catapult: "Katas", knight: "Paladin" };
 
   const ls = {
@@ -37,8 +39,9 @@
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const css = (el, s) => { el.style.cssText = s; return el; };
 
-  function box(html) {
-    const d = document.createElement("div");
+  function box(html, doc) {
+    const d = (doc || document).createElement("div");
+    d.className = "sdh-box";
     css(d, "border:2px solid #7d510f;background:#f4e4bc;padding:8px 10px;margin:8px 0;font:13px Verdana,Arial,sans-serif;color:#3a2a0a;border-radius:4px");
     d.innerHTML = html;
     return d;
@@ -68,9 +71,9 @@
   const fmtPkg = (t) => Object.entries(t).map(([u, n]) => `${n} ${NAME[u] || u}${OPTIONAL.has(u) ? " (optional)" : ""}`).join(", ");
 
   // ------------------------------------------------------------------ Forum: SD-Tabelle erkennen
-  function findSdTables() {
+  function findSdTables(doc) {
     const out = [];
-    for (const tb of document.querySelectorAll("table")) {
+    for (const tb of doc.querySelectorAll("table")) {
       const head = tb.querySelector("tr");
       if (!head) continue;
       const hs = [...head.children].map((c) => c.textContent.trim().toLowerCase());
@@ -106,9 +109,16 @@
     return `${location.origin}/game.php?${vil ? "village=" + vil + "&" : ""}screen=place&mode=call&target=${tid}`;
   }
 
+  function forumDocs() {
+    // Das Forum steckt in der App/am PC oft in einem eingebetteten Rahmen (forum.php) – dort mitsuchen
+    const docs = [document];
+    for (const f of document.querySelectorAll("iframe")) { try { if (f.contentDocument) docs.push(f.contentDocument); } catch (e) {} }
+    return docs;
+  }
+
   function forumPage() {
-    const found = findSdTables();
-    if (!found.length) return;
+    const found = forumDocs().flatMap((d) => findSdTables(d));
+    if (!found.length) return false;
     for (const { table, rows } of found) {
       // Paketdefinition aus dem Beitrag, in dem die Tabelle steht
       let post = table.parentElement;
@@ -116,14 +126,16 @@
       const types = parsePackages(post ? post.textContent : document.body.textContent);
       const total = rows.reduce((s, r) => s + r.open, 0);
       const gid = ls.get(KG, null);
+      const old = table.parentElement.querySelector(":scope > .sdh-box");
+      if (old) old.remove();
       const b = box(`<b>SD-Helfer</b> · ${rows.length} Zeilen mit zusammen <b>${total}</b> offenen Paketen<br>
         ${types.length ? "Paket: " + types.map(fmtPkg).map(esc).join(" <i>oder</i> ") : "<span style='color:#b00'>Paketgröße nicht gefunden („1 Paket = …“)</span>"}<br>
         <label>Pakete schicken: <input type="number" min="1" class="sdh-n" placeholder="so viele wie möglich" style="width:150px"></label>
-        <button type="button" class="btn sdh-go">Massen-UT öffnen (${rows.length})</button>
+        <button type="button" class="btn sdh-go">${SEQ ? `Los – Ziele nacheinander (${rows.length})` : `Massen-UT öffnen (${rows.length})`}</button>
         <label style="margin-left:8px" title="Zum Ausprobieren: jedes Paket ist nur 1 Speer, 1 Schwert, 1 Späher"><input type="checkbox" class="sdh-test"> Test (1 Speer · 1 Schwert · 1 Späher)</label>
         <span style="margin-left:8px">Gruppe <input class="sdh-g" value="${esc(groupName())}" style="width:60px">
         ${gid ? "" : "<small>(Gruppe wird auf der ersten Massen-UT erkannt)</small>"}</span>
-        <div class="sdh-msg" style="margin-top:4px;font-size:12px"></div>`);
+        <div class="sdh-msg" style="margin-top:4px;font-size:12px"></div>`, table.ownerDocument);
       table.parentElement.insertBefore(b, table);
       b.querySelector(".sdh-g").onchange = (e) => { ls.set(KGN, e.target.value.trim() || "SD"); ls.set(KG, null); };
       b.querySelector(".sdh-go").onclick = () => {
@@ -133,8 +145,9 @@
         let prev = null, vil = null;
         try { const gd = window.top.game_data || window.game_data; prev = gd && gd.group_id != null ? String(gd.group_id) : null; vil = gd && gd.village ? String(gd.village.id) : null; } catch (e) {}
         const plan = { id: Date.now().toString(36), ts: Date.now(), want: n > 0 ? n : null, types: test ? [{ spear: 1, sword: 1, spy: 1 }] : types, test, prevGroup: prev, village: vil,
-                       targets: rows.map((r) => ({ id: r.id, open: r.open, dorf: r.dorf })), alloc: null };
+                       targets: rows.map((r) => ({ id: r.id, open: r.open, dorf: r.dorf, href: r.href })), alloc: null, seq: SEQ, pos: -1 };
         ls.set(KEY, plan);
+        if (SEQ) { goTarget(plan, 0); return; }
         let g = ls.get(KG, null);
         const msg = b.querySelector(".sdh-msg"), btn = b.querySelector(".sdh-go");
         let blocked = 0, i = 0;
@@ -173,6 +186,7 @@
         next();
       };
     }
+    return true;
   }
 
   // ------------------------------------------------------------------ Massen-Unterstützung
@@ -378,6 +392,9 @@
         // einmal selbst zur Gruppe wechseln (Merker sdg verhindert eine Schleife)
         u.searchParams.set("sdg", "1");
         banner.insertAdjacentHTML("beforeend", `<div style="margin-top:6px">Wechsle zur Gruppe „${esc(groupName())}“ …</div>`);
+        if (SEQ) {
+          banner.insertAdjacentHTML("beforeend", `<div style="margin-top:6px"><b>Gruppe gewechselt – bitte die Schnellleiste gleich nochmal antippen.</b></div>`);
+        }
         location.replace(u.toString());
         return "redirect";
       }
@@ -392,8 +409,60 @@
     return true;
   }
 
+  function targetUrl(plan, i) {
+    const u = new URL(plan.targets[i].href, location.href);
+    const g = ls.get(KG, null);
+    if (g) u.searchParams.set("group", g);
+    u.searchParams.set("sdh", plan.id);
+    u.searchParams.set("sdt", String(i));
+    return u.toString();
+  }
+  function goTarget(plan, i) {
+    const w = (() => { try { return window.top; } catch (e) { return window; } })() || window;
+    w.location.href = targetUrl(plan, i);
+  }
+  function resetGroup(plan, el) {
+    const gid = ls.get(KG, null);
+    if (plan.prevGroup == null || !gid || String(plan.prevGroup) === String(gid)) { if (el) el.textContent = "Gruppe war schon richtig."; return; }
+    const v = plan.village || new URL(location.href).searchParams.get("village") || "";
+    fetch(`${location.origin}/game.php?${v ? "village=" + v + "&" : ""}screen=overview&group=${encodeURIComponent(plan.prevGroup)}`, { credentials: "same-origin" })
+      .then(() => { if (el) el.textContent = "Gruppe wieder auf die vorherige gestellt."; }).catch(() => {});
+  }
+  function seqButtons(host, plan, done) {
+    // Weiter-Knöpfe für den Handy-Modus: nächstes Ziel bzw. Abschluss
+    const n = plan.targets.length;
+    let nxt = done + 1;      // Ziele ohne Pakete überspringen
+    while (nxt < n && plan.shares && !plan.shares[nxt]) nxt++;
+    const d = (host.ownerDocument || document).createElement("div");
+    d.style.cssText = "margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center";
+    d.innerHTML = nxt < n
+      ? `<button type="button" class="btn sdh-next" style="font-size:15px;padding:8px 12px">Nächstes Ziel (${nxt + 1}/${n}) →</button>
+         <button type="button" class="btn sdh-stop">Beenden</button>`
+      : `<b>Alle ${n} Ziele durch.</b> <button type="button" class="btn sdh-stop">Fertig – Gruppe zurückstellen</button>`;
+    host.appendChild(d);
+    const info = (host.ownerDocument || document).createElement("div");
+    info.style.cssText = "font-size:11px;color:#6b5420;margin-top:4px";
+    host.appendChild(info);
+    const nb = d.querySelector(".sdh-next");
+    if (nb) nb.onclick = () => { const p = ls.get(KEY, plan); p.pos = done; ls.set(KEY, p); goTarget(p, nxt); };
+    d.querySelector(".sdh-stop").onclick = () => { const p = ls.get(KEY, plan); p.seq = false; ls.set(KEY, p); resetGroup(p, info); d.remove(); };
+  }
+  function seqPanel() {
+    // Handy-Modus ohne Ziel in der Adresse (z. B. nach dem Abschicken): Wo geht es weiter?
+    const plan = ls.get(KEY, null);
+    const anchor = document.querySelector("#content_value") || document.body;
+    if (!plan || !plan.seq || Date.now() - plan.ts > PLAN_TTL) {
+      anchor.insertBefore(box("<b>SD-Helfer</b> · Im Forum im SD-Thread antippen, dann geht es los."), anchor.firstChild);
+      return;
+    }
+    const b = box(`<b>SD-Helfer</b>${plan.test ? ' <b style="color:#b00">TEST</b>' : ""} · Ziel ${plan.pos + 1} von ${plan.targets.length} erledigt.`);
+    anchor.insertBefore(b, anchor.firstChild);
+    seqButtons(b, plan, plan.pos);
+  }
+
   function markLoaded(plan, ti, banner) {
     // Alle Tabs geladen? Dann die Gruppe wieder auf die vorherige stellen (ein einziger Seitenaufruf im Hintergrund)
+    if (plan.seq) return;          // Handy-Modus: erst am Ende per Knopf
     try { localStorage.setItem(`sdh_l_${plan.id}_${ti}`, "1"); } catch (e) { return; }
     const all = plan.targets.every((t, i) => localStorage.getItem(`sdh_l_${plan.id}_${i}`));
     const gid = ls.get(KG, null);
@@ -417,6 +486,7 @@
     if (!pid || isNaN(ti)) return;
     const plan = ls.get(KEY, null);
     const anchor = document.querySelector("#content_value") || document.body;
+    anchor.querySelectorAll(":scope > .sdh-box").forEach((x) => x.remove());
     const banner = box("<b>SD-Helfer</b> ");
     anchor.insertBefore(banner, anchor.firstChild);
     if (!plan || plan.id !== pid || Date.now() - plan.ts > PLAN_TTL || !plan.targets[ti]) {
@@ -481,10 +551,18 @@
         ? `<div style="margin-top:4px;font-size:14px"><b>${r.pk} Pakete</b> aus ${r.nv} ${r.nv === 1 ? "Dorf" : "Dörfern"} vorausgewählt${r.spy ? "" : " (ohne Späher)"} – prüfen und abschicken.</div>
            <div style="font-size:11px;color:#6b5420">Plan: ${sum} von ${cur.cap} möglichen Paketen auf ${cur.targets.length} Ziele verteilt.</div>`
         : `<div style="margin-top:4px"><b>Für dieses Ziel bleibt nichts übrig</b> (insgesamt ${cur.cap} Pakete möglich, ${sum} verteilt).</div>`);
+      if (cur.seq) {
+        const p = ls.get(KEY, cur); p.pos = ti; ls.set(KEY, p);
+        banner.insertAdjacentHTML("beforeend", `<div style="font-size:12px;margin-top:4px">Erst abschicken, dann (nach dem Neuladen) die Schnellleiste antippen und weiter.</div>`);
+        seqButtons(banner, p, ti);
+      }
     };
   }
 
   const q = new URL(location.href).searchParams;
-  if (/forum\.php/.test(location.pathname) || q.get("screen") === "forum") forumPage();
-  if (q.get("screen") === "place" && q.get("mode") === "call") callPage();
+  const isForum = /forum\.php/.test(location.pathname) || q.get("screen") === "forum";
+  const isCall = q.get("screen") === "place" && q.get("mode") === "call";
+  if (isForum) { if (!forumPage() && SEQ) { const m = "SD-Helfer: Keine SD-Tabelle gefunden – bitte im SD-Thread antippen."; if (window.UI && UI.ErrorMessage) UI.ErrorMessage(m); else alert(m); } }
+  else if (isCall && q.get("sdh")) callPage();
+  else if (SEQ) seqPanel();
 })();

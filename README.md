@@ -26,6 +26,25 @@ javascript:$.getScript('https://maltox-ds.github.io/ds-scripts/raider.js');void 
 **Voraussetzung:** Sentinel muss auf dem Gerät einmal gelaufen sein (Tampermonkey am PC oder Sentinel-Schnellleiste am Handy),
 damit Raider weiß, wo die Einstellungen liegen. Alte Profile aus Mass Scavenge Extended lassen sich im Raider mit einem Klick übernehmen.
 
+## Ranger by Maltox
+
+*(früher „Barbarenfinder Extended“ – die Datei heißt weiter `barbFinderExtended.js`, damit bestehende Schnellleisten-Links weiterlaufen.)*
+
+Findet Barbarendörfer, die noch nicht im Farm-Assistenten stehen, und schickt den ersten Angriff. Danach übernimmt Reaper bzw. FarmGod.
+
+- **Suchbereich:** Entfernung, Punkte, maximale Laufzeit (aus der langsamsten Einheit der Vorlage), Ziele je Dorf; Herkunft nächstes eigenes oder aktuelles Dorf.
+- **Ein Klick oder Enter = ein Angriff** mit FA-Vorlage A oder B.
+- **Ausweichen bei Truppenmangel:** Hat ein Dorf keine Truppen mehr, übernimmt das nächste Dorf in Reichweite seine übrigen Ziele.
+- **Keine Doppelten:** Angegriffene Ziele bleiben bis 30 Minuten nach der Ankunft ausgeblendet (auf diesem Gerät).
+- **Wenig Anfragen:** Weltdaten 1 Stunde, Farm-Assistent 10 Minuten zwischengespeichert; „Neu einlesen“ holt den FA frisch.
+- Warnt, wenn die FA-Filter Dörfer ausblenden, und hält bei einem Bot-Rätsel an.
+
+**Schnellleiste:**
+
+```
+javascript:$.getScript('https://maltox-ds.github.io/ds-scripts/barbFinderExtended.js');void 0;
+```
+
 ## Warden by Maltox
 
 *(früher „SD-Helfer“ – die Dateien heißen weiter `sdHelfer.js` / `sdHelfer.user.js`, damit bestehende Installationen und Schnellleisten-Links weiterlaufen.)*

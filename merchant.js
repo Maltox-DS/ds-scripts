@@ -12,7 +12,7 @@
  */
 (function () {
     'use strict';
-    var VERSION = '1.2.0';
+    var VERSION = '1.2.1';
     if (window.__merchant) { window.__merchant.open(); return; }
     if (typeof game_data === 'undefined' || typeof $ === 'undefined') { alert('Merchant bitte im Spiel starten.'); return; }
 
@@ -84,7 +84,8 @@
     }
 
     /* Eingehende Transporte → { Dorf-ID: {wood, stone, iron} }. 
-       own = eigene Dörfer: Ist nur einer der Dorf-Links ein eigenes Dorf, ist es das Ziel; sonst entscheidet die Ziel-Spalte. */
+       Es gilt die Ziel-Spalte; nur wenn sie fehlt, der letzte Link auf ein angezeigtes Dorf (own).
+       Ziele außerhalb der angezeigten Dörfer (Dorfgruppe) zählen nicht mit. */
     function readIncoming(html, own) {
         var tab = parse(html).querySelector('#trades_table'), inc = {}, rows = 0, unread = 0;
         if (tab) all(tab, 'tr').forEach(function (tr) {
@@ -93,8 +94,8 @@
             rows++;
             var mine = links.map(idOf).filter(function (x, i, a) { return own[x] && a.indexOf(x) === i; }), td = tr.children;
             var cell = td[tr.querySelector('.mheader') ? 3 : 4], goal = cell ? all(cell, 'a[href*="id="]').filter(idOf).pop() : null;
-            var id = mine.length === 1 ? mine[0] : goal && own[idOf(goal)] ? idOf(goal) : mine[mine.length - 1], got = zero();
-            if (!id) return;   /* Ziel gehört nicht zu den angezeigten Dörfern */
+            var id = goal ? idOf(goal) : mine[mine.length - 1], got = zero();
+            if (!id || !own[id]) return;   /* Ziel gehört nicht zu den angezeigten Dörfern */
             RES.forEach(function (r) {
                 all(tr, '.' + r).forEach(function (el) {
                     if (got[r]) return;
@@ -292,7 +293,8 @@
             var have = 0, inc = 0; V.forEach(function (v) { have += v.res[r]; inc += v.inc[r]; });
             function row(l, n, c, t) { return '<div class="k ' + (c || '') + '" title="' + t + '"><span>' + l + '</span><em>' + n + '</em></div>'; }
             return '<div class="card"><small>' + icon(r) + RES_DE[r] + ' gesamt</small><b>' + fmt(have + inc) + '</b>' +
-                row('unterwegs', fmt(inc), '', 'Eingehende Transporte, im Gesamtwert enthalten') +
+                row('vor Ort', fmt(have), '', 'Liegt gerade in den Speichern') +
+                row('unterwegs', '+' + fmt(inc), '', 'Transporte, die noch in diesen Dörfern ankommen') +
                 row('Ø jetzt', fmt((have + inc) / V.length), '', 'Durchschnitt je Dorf, mit Transporten unterwegs') +
                 row('Ø Ziel', fmt(P.T[r]), 'goal', 'Auf diesen Stand wird jedes Dorf gebracht; kleine Speicher höchstens bis 90 %') + '</div>';
         }).join('') + '</div>';

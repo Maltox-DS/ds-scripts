@@ -6,7 +6,7 @@ Gleicht Rohstoffe zwischen den eigenen Dörfern aus. Komplett selbst gebaut, **o
 
 - **Zielstand je Rohstoff:** Merchant sucht den Wert, bei dem Überschuss und Bedarf genau aufgehen. Kein Dorf wird über 90 % seines
   Speichers geplant; was in kleine Speicher nicht passt, verteilt sich auf die anderen Dörfer.
-- **Auf einen Blick:** je Rohstoff Gesamtmenge, unterwegs, Durchschnitt je Dorf jetzt und Zielstand.
+- **Auf einen Blick:** je Rohstoff Gesamtmenge (vor Ort + unterwegs), Durchschnitt je Dorf jetzt und Zielstand.
 - **Unterwegs zählt mit:** Eingehende Transporte zählen bei Gesamtmenge, Zielstand und Dorf voll mit; verschickt wird nur, was wirklich im Dorf liegt.
 - **Wenige Klicks:** Das Dorf mit dem größten Mangel ist zuerst dran, bevorzugt mit großen Ladungen aus der Nähe und vollen Händlern.
   Holz, Lehm und Eisen gehen zusammen in einem Transport, Kleinstmengen fallen weg.

@@ -82,6 +82,7 @@ Stammesdeff aus dem Stammesforum verschicken (SD-Thread mit Tabelle „ID · Dor
   Ein Paket kommt immer aus einem Dorf; Späher sind optional.
 - **Auf jeder Massen-Unterstützung** sind Einheiten-Haken, Dorf-Haken und Anzahlen gesetzt – nur noch abschicken.
 - Tabs gehen nacheinander auf (höchstens 4 pro Sekunde). Danach stellt Warden die vorher gewählte Gruppe wieder ein.
+- Beim Öffnen des Threads fragt Warden nichts beim Spiel ab und ändert keine Gruppe: Gruppen und Truppen kommen von Sentinel. Ohne Sentinel liest ↻ sie einmal.
 - Gebucht wird wie bisher über MoleBot. Warden schickt nichts selbst ab.
 
 **Einbinden (Tampermonkey):** <https://raw.githubusercontent.com/Maltox-DS/ds-scripts/main/sdHelfer.user.js?v=200> öffnen → Installieren.
@@ -96,7 +97,7 @@ javascript:window.sdhSeq=1;$.getScript('https://maltox-ds.github.io/ds-scripts/s
 
 1. Im SD-Thread die Schnellleiste antippen → Anzahl eingeben → **Los – Ziele nacheinander**.
 2. Auf der Massen-Unterstützung die Schnellleiste antippen → Truppen sind vorausgewählt → abschicken.
-3. Nach dem Neuladen wieder antippen → **Nächstes Ziel** (Ziele ohne Pakete werden übersprungen). Am Ende **Fertig** stellt die Gruppe zurück.
+3. Nach dem Neuladen wieder antippen → **Nächstes Ziel** (Ziele ohne Pakete werden übersprungen). Die Gruppe stellt Warden nach jedem Ziel selbst zurück.
    Wechselt das Skript die Gruppe, lädt die Seite neu – dann einfach nochmal antippen.
 
 ## Mass Scavenge Extended by Maltox

@@ -15,10 +15,13 @@
  *  - Reserve je Einheit bleibt in jedem Dorf stehen.
  *  - Alle Tabs rechnen denselben Plan (der erste legt ihn fest) – kein Dorf wird doppelt verplant.
  *  - Anfragen ans Spiel nur nach einem Klick und mit Abstand.
+ *  - Die Gruppe im Spiel bleibt, wie sie ist: Gruppen und Truppen kommen von Sentinel (eigener Server). Ohne Sentinel
+ *    merkt sich Warden die Dörfer je Gruppe einen Tag lang und stellt nach jedem Abruf die vorherige Gruppe wieder ein.
  */
 (function () {
   "use strict";
-  const KEY = "sdh_plan", KCFG = "sdh_cfg", KGL = "sdh_glist";
+  const KEY = "sdh_plan", KCFG = "sdh_cfg", KGL = "sdh_glist", KGM = "sdh_gmem";
+  const GMEM_TTL = 24 * 3600 * 1000;    // ohne Sentinel: so lange gilt die gemerkte Dorfliste einer Gruppe
   const PLAN_TTL = 30 * 60 * 1000;
   const OPEN_GAP = 260;   // ms zwischen zwei Seitenaufrufen: höchstens ~4 pro Sekunde
   const UNIT = [
@@ -37,7 +40,12 @@
     get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
   };
-  const cfg = () => Object.assign({ dual: true, flex: false, res: {}, groups: [], test: false }, ls.get(KCFG, {}));
+  const cfg = () => {
+    const c = Object.assign({ dual: true, flex: false, res: {}, groups: [], test: false }, ls.get(KCFG, {}));
+    const list = ls.get(KGL, []);          // früher standen hier Gruppen-IDs, jetzt Namen
+    c.groups = c.groups.map((g) => (list.find((x) => x.id === String(g)) || { name: String(g) }).name);
+    return c;
+  };
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const fmt = (n) => Number(n || 0).toLocaleString("de-DE");
 
@@ -214,6 +222,41 @@
   }
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+  // ------------------------------------------------------------------ Gruppen und Truppen ohne Gruppenwechsel
+  const low = (s) => String(s).trim().toLowerCase();
+  let SD = null;                 // { groups: [Namen], villages: { vid: { g: [Namen], u: {Truppen daheim}, t: Stand } } }
+  async function loadSentinel() {
+    try {
+      const u = localStorage.getItem("sentinel_fg_url");
+      if (!u || !u.includes("/api/fg_cmds")) return false;
+      const r = await Promise.race([fetch(u.replace("/api/fg_cmds", "/api/sd_villages"), { mode: "cors", credentials: "omit" }),
+        new Promise((_, no) => setTimeout(() => no(new Error("Zeit")), 5000))]);
+      const j = r.ok ? await r.json() : null;
+      if (!j || !j.ok || !Object.keys(j.villages || {}).length) return false;
+      SD = j;
+      return true;
+    } catch (e) { return false; }
+  }
+  // Dörfer einer Gruppe: von Sentinel, sonst gemerkt, sonst null (dann muss einmal beim Spiel gelesen werden)
+  function membersOf(name) {
+    if (SD && SD.groups.some((g) => low(g) === low(name)))
+      return Object.keys(SD.villages).filter((vid) => (SD.villages[vid].g || []).some((g) => low(g) === low(name)));
+    const m = ls.get(KGM, {})[low(name)];
+    return m && Date.now() - m.ts < GMEM_TTL ? m.ids : null;
+  }
+  function currentGroup() {
+    for (const w of [() => window.top, () => window]) {
+      try { const gd = w().game_data; if (gd && gd.group_id != null) return String(gd.group_id); } catch (e) {}
+    }
+    return null;
+  }
+  function currentVillage() {
+    for (const w of [() => window.top, () => window]) {
+      try { const gd = w().game_data; if (gd && gd.village) return String(gd.village.id); } catch (e) {}
+    }
+    return null;
+  }
+
   // ------------------------------------------------------------------ Forum
   function forumPage() {
     const found = forumDocs().flatMap((d) => findSdTables(d));
@@ -266,81 +309,86 @@
       // Gruppen-Chips
       const gbox = b.querySelector(".wd-groups");
       const drawGroups = () => {
-        const list = ls.get(KGL, []), sel = new Set(cfg().groups.map(String));
-        gbox.innerHTML = list.filter((g) => g.id !== "0").map((g) => `<span class="wd-chip mini${sel.has(g.id) ? " on" : ""}" data-g="${esc(g.id)}">${esc(g.name)}</span>`).join("")
-          + `<button type="button" class="wd-btn wd-gl">${list.length ? "↻" : "Gruppen laden"}</button>`
+        const sel = new Set(cfg().groups.map(low)), names = [];
+        for (const n of [...((SD && SD.groups) || []), ...ls.get(KGL, []).filter((g) => g.id !== "0").map((g) => g.name), ...cfg().groups])
+          if (!names.some((x) => low(x) === low(n))) names.push(n);
+        gbox.innerHTML = names.map((n) => `<span class="wd-chip mini${sel.has(low(n)) ? " on" : ""}" data-g="${esc(n)}">${esc(n)}</span>`).join("")
+          + `<button type="button" class="wd-btn wd-gl" title="Gruppen und Truppen neu lesen">${names.length ? "↻" : "Gruppen laden"}</button>`
           + `<span class="wd-hint">${sel.size ? "nur Dörfer aus diesen Gruppen" : "keine gewählt = alle Dörfer"}</span>`;
         gbox.querySelectorAll("[data-g]").forEach((ch) => { ch.onclick = () => {
-          const s2 = new Set(cfg().groups.map(String)); s2.has(ch.dataset.g) ? s2.delete(ch.dataset.g) : s2.add(ch.dataset.g);
-          save({ groups: [...s2] }); drawGroups(); updMax(); }; });
-        gbox.querySelector(".wd-gl").onclick = async () => {
+          const now = cfg().groups, has = now.some((g) => low(g) === low(ch.dataset.g));
+          save({ groups: has ? now.filter((g) => low(g) !== low(ch.dataset.g)) : [...now, ch.dataset.g] }); drawGroups(); updMax(); }; });
+        gbox.querySelector(".wd-gl").onclick = async (e) => {
+          const bt = e.currentTarget; bt.disabled = true; msg.textContent = "Lese Gruppen und Truppen …";
           try {
-            const u = new URL(rows[0].href, location.href); u.searchParams.set("group", "0");
-            learnGroups(await fetchDoc(u.toString()));
-            drawGroups();
-          } catch (e) { msg.innerHTML = `<span class="err">Gruppen konnten nicht geladen werden.</span>`; }
+            if (!await loadSentinel()) await readFromGame(cfg().groups, true);
+            msg.textContent = "";
+          } catch (err) { msg.innerHTML = `<span class="err">Gruppen konnten nicht geladen werden.</span>`; }
+          drawGroups(); updMax();
         };
       };
-      // Max: Truppen der gewählten Gruppen einmal von der Massen-Unterstützung lesen (je Gruppe ein Abruf, mit Abstand,
-      // im Speicher gemerkt) und daraus die möglichen Pakete rechnen – Änderungen an Paketen/Reserve rechnen nur neu
-      const troops = {};       // Gruppen-ID -> Dörfer
-      let busy = Promise.resolve();
-      const nIn = b.querySelector(".wd-n");
-      const loadGroup = (g) => {
-        if (troops[g]) return Promise.resolve(troops[g]);
-        busy = busy.then(async () => {
-          if (troops[g]) return;
+      // Nur ohne Sentinel und nur nach einem Klick: Massen-Unterstützung je Gruppe lesen. Das stellt im Spiel die Gruppe um,
+      // deshalb danach immer die vorherige wieder einstellen.
+      let troops = null;         // Truppen aller Dörfer, zuletzt beim Spiel gelesen
+      const readFromGame = async (names, all) => {
+        const prev = currentGroup();
+        const read = async (g) => {
           const u = new URL(rows[0].href, location.href); u.searchParams.set("group", g);
           const d = await fetchDoc(u.toString());
           learnGroups(d);
-          troops[g] = readVillages(d).map((v) => ({ vid: v.vid, units: v.units }));
           await sleep(OPEN_GAP);
-        });
-        return busy.then(() => troops[g]);
-      };
-      let seqNo = 0;
-      async function updMax() {
-        const my = ++seqNo, now = cfg();
-        nIn.placeholder = "Max (…)";
+          return readVillages(d).map((v) => ({ vid: String(v.vid), units: v.units }));
+        };
+        const idOf = (n) => (ls.get(KGL, []).find((x) => low(x.name) === low(n)) || {}).id;
         try {
-          const gs = now.groups.length ? now.groups.map(String) : ["0"];
-          const byVid = {};
-          for (const g of gs) for (const v of await loadGroup(g)) byVid[v.vid] = v;
-          if (my !== seqNo) return;
-          const set = now.test ? TEST : kinds;
-          const types = [now.dual && set.dual, now.flex && set.flex].filter(Boolean);
-          const cap = Object.values(byVid).reduce((s, v) => s + packagesOf(v, types, now.res).res.reduce((a, r) => a + r.n, 0), 0);
-          const max = Math.min(cap, total);
-          nIn.placeholder = `Max (${fmt(max)})`;
-          nIn.title = `${fmt(cap)} Pakete möglich aus ${Object.keys(byVid).length} Dörfern${cap > total ? `, ${fmt(total)} offen` : ""}`;
-          if (!gbox.querySelector("[data-g]")) drawGroups();       // Gruppenliste kam mit dem ersten Abruf
-        } catch (e) { if (my === seqNo) nIn.placeholder = "Max"; }
+          if (all || names.some((n) => !idOf(n))) troops = await read("0");
+          for (const n of names) {
+            const id = idOf(n);
+            if (!id) throw new Error("Gruppe unbekannt: " + n);
+            const ids = (await read(id)).map((v) => v.vid), mem = ls.get(KGM, {});
+            mem[low(n)] = { ids, ts: Date.now() }; ls.set(KGM, mem);
+          }
+        } finally { if (prev != null) await resetGroup({ prevGroup: prev, village: currentVillage(), group: null }); }
+      };
+      // Max: nur aus Sentinel bzw. aus schon Gelesenem gerechnet – beim Öffnen des Threads geht keine Anfrage ans Spiel
+      const nIn = b.querySelector(".wd-n"), mh = b.querySelector(".wd-maxhint");
+      function updMax() {
+        const now = cfg();
+        let vs = SD ? Object.entries(SD.villages).filter(([, v]) => v.u).map(([vid, v]) => ({ vid, units: v.u, t: v.t })) : troops;
+        const mem = now.groups.map(membersOf);
+        nIn.placeholder = "Max"; nIn.title = "";
+        mh.textContent = "anteilig nach „offen“ verteilt · leer = Max";
+        if (!vs || !vs.length || mem.some((m) => !m)) return;
+        if (mem.length) { const ok = new Set(mem.flat().map(String)); vs = vs.filter((v) => ok.has(v.vid)); }
+        const set = now.test ? TEST : kinds;
+        const types = [now.dual && set.dual, now.flex && set.flex].filter(Boolean);
+        const cap = vs.reduce((s, v) => s + packagesOf(v, types, now.res).res.reduce((a, r) => a + r.n, 0), 0);
+        nIn.placeholder = `Max (${fmt(Math.min(cap, total))})`;
+        nIn.title = `${fmt(cap)} Pakete möglich aus ${vs.length} Dörfern${cap > total ? `, ${fmt(total)} offen` : ""}`;
+        const t = Math.min(...vs.map((v) => v.t || Infinity));
+        if (isFinite(t) && t > 0) mh.textContent += ` · Truppenstand ${new Date(t * 1000).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}`;
       }
       drawGroups();
       updMax();
+      loadSentinel().then((ok) => { if (ok) { drawGroups(); updMax(); } });
 
       go.onclick = async () => {
         const now = cfg();
         const n = parseInt(b.querySelector(".wd-n").value, 10);
         const set = now.test ? TEST : kinds;
         const types = [now.dual && set.dual, now.flex && set.flex].filter(Boolean);
-        let prev = null, vil = null;
-        try { const gd = window.top.game_data || window.game_data; prev = gd && gd.group_id != null ? String(gd.group_id) : null; vil = gd && gd.village ? String(gd.village.id) : null; } catch (e) {}
-        const groups = now.groups.map(String);
+        const groups = now.groups;
         const plan = { id: Date.now().toString(36), ts: Date.now(), want: n > 0 ? n : null, types, test: !!now.test,
-                       res: Object.assign({}, now.res), group: groups.length === 1 ? groups[0] : "0", allowed: null,
-                       prevGroup: prev, village: vil, seq: SEQ, pos: -1, alloc: null,
+                       res: Object.assign({}, now.res), group: "0", allowed: null,
+                       prevGroup: currentGroup(), village: currentVillage(), seq: SEQ, pos: -1, alloc: null,
                        targets: rows.map((r) => ({ id: r.id, open: r.open, dorf: r.dorf, href: r.href })) };
         go.disabled = true;
-        if (groups.length > 1) {
-          // mehrere Gruppen: Dörfer jeder Gruppe einmal lesen (mit Abstand), Tabs dann mit „alle“ + Filter
+        if (groups.length) {
+          // Tabs zeigen immer alle Dörfer, Warden nimmt daraus nur die der gewählten Gruppen
           try {
-            const ids = new Set();
-            for (const [k, g] of groups.entries()) {
-              msg.textContent = `Lese Gruppe ${k + 1} von ${groups.length} …`;
-              (await loadGroup(g)).forEach((v) => ids.add(String(v.vid)));     // schon gelesen? dann ohne neuen Abruf
-            }
-            plan.allowed = [...ids];
+            const miss = groups.filter((g) => !membersOf(g));
+            if (miss.length) { msg.textContent = `Lese ${miss.length === 1 ? "Gruppe " + miss[0] : miss.length + " Gruppen"} …`; await readFromGame(miss, false); }
+            plan.allowed = [...new Set(groups.flatMap((g) => membersOf(g) || []).map(String))];
           } catch (e) { msg.innerHTML = `<span class="err">Gruppen konnten nicht gelesen werden.</span>`; go.disabled = false; return; }
         }
         ls.set(KEY, plan);
@@ -352,6 +400,11 @@
           msg.textContent = `Öffne ${i} von ${rows.length} …`;
           if (i < rows.length) { setTimeout(next, OPEN_GAP); return; }
           go.disabled = false;
+          // Falls nicht alle Tabs geladen haben (blockiert, geschlossen): Gruppe spätestens jetzt zurückstellen
+          setTimeout(() => {
+            if (localStorage.getItem(`sdh_reset_${plan.id}`)) return;
+            localStorage.setItem(`sdh_reset_${plan.id}`, "1"); resetGroup(plan);
+          }, 12000);
           msg.innerHTML = blocked
             ? `<span class="err">${blocked} von ${rows.length} Tabs wurden vom Browser blockiert.</span> Pop-ups für diese Seite erlauben (Symbol rechts in der Adresszeile) und nochmal drücken.`
             : `✔ ${rows.length} Massen-Unterstützungen geöffnet – ${n > 0 ? fmt(n) + " Pakete" : "so viele Pakete wie möglich"}.`;
@@ -575,9 +628,9 @@
     w.location.href = targetUrl(plan, i);
   }
   function resetGroup(plan, el) {
-    if (plan.prevGroup == null || String(plan.prevGroup) === String(plan.group || "0")) { if (el) el.textContent = "Gruppe war schon richtig."; return; }
+    if (plan.prevGroup == null || String(plan.prevGroup) === String(plan.group)) return Promise.resolve();
     const v = plan.village || new URL(location.href).searchParams.get("village") || "";
-    fetch(`${location.origin}/game.php?${v ? "village=" + v + "&" : ""}screen=overview&group=${encodeURIComponent(plan.prevGroup)}`, { credentials: "same-origin" })
+    return fetch(`${location.origin}/game.php?${v ? "village=" + v + "&" : ""}screen=overview&group=${encodeURIComponent(plan.prevGroup)}`, { credentials: "same-origin" })
       .then(() => { if (el) el.textContent = "✔ Gruppe wieder auf die vorherige gestellt."; }).catch(() => {});
   }
   function seqButtons(host, plan, done) {
@@ -588,14 +641,11 @@
     d.className = "wd-foot";
     d.innerHTML = nxt < n
       ? `<button type="button" class="wd-btn wd-stop">Beenden</button><button type="button" class="wd-go wd-next">Nächstes Ziel (${nxt + 1}/${n}) →</button>`
-      : `<b>Alle ${n} Ziele durch.</b><button type="button" class="wd-go wd-stop">Fertig – Gruppe zurückstellen</button>`;
+      : `<b>Alle ${n} Ziele durch.</b><button type="button" class="wd-go wd-stop">Fertig</button>`;
     host.appendChild(d);
-    const info = host.ownerDocument.createElement("div");
-    info.className = "wd-hint";
-    host.appendChild(info);
     const nb = d.querySelector(".wd-next");
     if (nb) nb.onclick = () => { const p = ls.get(KEY, plan); p.pos = done; ls.set(KEY, p); goTarget(p, nxt); };
-    d.querySelector(".wd-stop").onclick = () => { const p = ls.get(KEY, plan); p.seq = false; ls.set(KEY, p); resetGroup(p, info); d.remove(); };
+    d.querySelector(".wd-stop").onclick = () => { const p = ls.get(KEY, plan); p.seq = false; ls.set(KEY, p); d.remove(); };
   }
   function anchorEl() { return document.querySelector("#content_value") || document.body; }
   function seqPanel() {
@@ -615,7 +665,7 @@
     if (plan.seq) return;
     try { localStorage.setItem(`sdh_l_${plan.id}_${ti}`, "1"); } catch (e) { return; }
     const all = plan.targets.every((t, i) => localStorage.getItem(`sdh_l_${plan.id}_${i}`));
-    if (!all || localStorage.getItem(`sdh_reset_${plan.id}`)) return;
+    if (!all && !localStorage.getItem(`sdh_reset_${plan.id}`)) return;      // spät geladener Tab: nochmal zurückstellen
     localStorage.setItem(`sdh_reset_${plan.id}`, "1");
     setTimeout(() => {
       const el = document.createElement("div"); el.className = "wd-hint"; body.appendChild(el);
@@ -710,6 +760,7 @@
         const pp = ls.get(KEY, cur); pp.pos = ti; ls.set(KEY, pp);
         body.insertAdjacentHTML("beforeend", `<div class="wd-hint">Erst abschicken, dann (nach dem Neuladen) die Schnellleiste antippen und weiter.</div>`);
         seqButtons(body, pp, ti);
+        resetGroup(pp);                  // Seite ist geladen – vorherige Gruppe gleich wieder einstellen
       }
     }
   }

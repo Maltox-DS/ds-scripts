@@ -12,7 +12,7 @@
  */
 (function () {
     'use strict';
-    var VERSION = '1.4.3';
+    var VERSION = '1.5.0';
     if (window.__raider && window.__raider.open) { window.__raider.open(); return; }
     if (typeof game_data === 'undefined' || typeof $ === 'undefined') { alert('Raider bitte im Spiel starten.'); return; }
 
@@ -343,14 +343,35 @@
     }
 
     /* ================= Rückkehrzeit je Profil ================= */
+    function ownTimes(r) { return r.times && r.times.length ? r.times : null; }
+    /* "8, 12:30 16 24" -> ['00:00','08:00','12:30','16:00'] */
+    function parseTimes(str) {
+        var out = [];
+        String(str || '').split(/[\s,;]+/).forEach(function (t) {
+            var m = /^(\d{1,2})(?:[:.](\d{2}))?$/.exec(t); if (!m) return;
+            var h = +m[1], mi = +(m[2] || 0); if (h === 24 && !mi) h = 0;
+            if (h > 23 || mi > 59) return;
+            var v = ('0' + h).slice(-2) + ':' + ('0' + mi).slice(-2); if (out.indexOf(v) < 0) out.push(v);
+        });
+        return out.sort();
+    }
+    /* Nachtmodus: alle Profile bis zur nächsten „Morgens“-Zeit, meiste Beute */
+    var night = false, jump = false;   /* jump: nach dem Berechnen zur Vorschau springen */
+    function nightTime() { return (cfg.opts || {}).night || '07:30'; }
+    function nightMs() {
+        var m = nightTime().split(':'), now = nowMs(), d = new Date(now); d.setHours(+m[0], +m[1], 0, 0);
+        if (d.getTime() < now + 30 * 60000) d.setDate(d.getDate() + 1);
+        return d.getTime();
+    }
     function targetMs(p) {
-        var r = p.ret || {}, now = nowMs(), gap = Math.max(0, +((cfg.plan || {}).gap) || 0) * 60000, mode = r.mode || 'multi';
+        var r = p.ret || {}, now = nowMs(), gap = Math.max(0, +(ownTimes(r) && r.gap != null ? r.gap : (cfg.plan || {}).gap) || 0) * 60000, mode = r.mode || 'multi';
         if (mode === 'duration') return now + Math.max(1, Math.round(+r.hours || 0)) * 3600000;
         var list = [];
         if (mode === 'daily') list = [r.daily || '07:30'];
+        else if (ownTimes(r)) list = r.times;
         for (var d = 0; d < 9; d++) {
             var day = new Date(now + d * 864e5), wd = String((day.getDay() + 6) % 7);
-            var times = mode === 'daily' ? list : ((cfg.plan || {}).days || {})[wd] || [];
+            var times = list.length ? list : ((cfg.plan || {}).days || {})[wd] || [];
             var cand = times.map(function (t) {
                 var m = String(t).match(/^(\d{1,2}):(\d{2})$/); if (!m) return 0;
                 var x = new Date(day); x.setHours(+m[1], +m[2], 0, 0); return x.getTime();
@@ -394,7 +415,7 @@
         if (!free.length) { res.notes.push(running.length ? 'alle Stufen unterwegs' : 'keine Stufe frei'); return res; }
         var T = (T0 - now) / 1000;
         /* Läuft im Dorf schon etwas: neue Trupps kommen mit dem letzten laufenden zurück – nicht später, dann ist das ganze Dorf auf einmal frei */
-        var tied = o.align && res.run > now;
+        var tied = o.align && !night && res.run > now;   /* nachts sendet niemand nach – dann lieber bis morgens durch */
         if (tied) {
             T = (res.run - now) / 1000 - 90;   /* kleiner Puffer: zwischen Berechnen und Abschicken vergeht etwas Zeit */
             if (T < (P(free[0]).init + 60) * P(free[0]).fac) { res.notes.push('wartet auf Stufe bis ' + hm(res.run)); return res; }   /* lohnt nicht mehr: danach alles zusammen schicken */
@@ -418,12 +439,19 @@
             if (n > 0) { allowed[u] = n; C += n * CARRY[u] * cf; }
         });
         if (C <= 0) { res.notes.push('keine Truppen'); return res; }
-        var capMax = {};
+        var capMax = {}, maxLoot = night || p.goal !== 'rate';
         free.forEach(function (k) { capMax[k] = capFor(k, T); });
         function split(list) {
             var cap = {}, total = 0, wsum = 0;
-            list.forEach(function (k) { wsum += 1 / P(k).lf; });
-            list.forEach(function (k) { cap[k] = Math.min(C * (1 / P(k).lf) / wsum, capMax[k]); total += cap[k]; });
+            if (maxLoot) {
+                /* meiste Beute bis zur Rückkehr: die Stufe mit dem höchsten Beuteanteil zuerst bis zur Laufzeit füllen, dann die nächste */
+                var rest = C;
+                list.slice().sort(function (a, b) { return P(b).lf - P(a).lf; }).forEach(function (k) { cap[k] = Math.min(capMax[k], rest); rest -= cap[k]; total += cap[k]; });
+            } else {
+                /* Beute pro Stunde: alle Stufen gleich lange */
+                list.forEach(function (k) { wsum += 1 / P(k).lf; });
+                list.forEach(function (k) { cap[k] = Math.min(C * (1 / P(k).lf) / wsum, capMax[k]); total += cap[k]; });
+            }
             if (total <= 0) return null;
             var used = {}, rem = total;
             order.forEach(function (u) {
@@ -457,9 +485,10 @@
             var cand = free.filter(function (k, i) { return mask & (1 << i); });
             var s = split(cand);
             if (!s || cand.some(function (k) { return cnt(s[k]) < MIN_UNITS; })) continue;
-            var rate = 0;
-            cand.forEach(function (k) { var c = capOf(s[k]), d = stageDur(k, c); if (d > 0) rate += c * P(k).lf / d; });
-            if (!best || rate > best.rate + 1e-9) best = { rate: rate, list: cand, sq: s };
+            var rate = 0, sumL = 0;
+            cand.forEach(function (k) { var c = capOf(s[k]), d = stageDur(k, c); sumL += c * P(k).lf; if (d > 0) rate += c * P(k).lf / d; });
+            var score = maxLoot ? sumL : rate;
+            if (!best || score > best.score * (1 + 1e-9)) best = { score: score, rate: rate, list: cand, sq: s };
         }
         if (!best) { res.notes.push(tied ? 'wartet auf Stufe bis ' + hm(res.run) : 'zu wenig Truppen (unter ' + MIN_UNITS + ')'); if (tied) res.notes.shift(); return res; }
         best.list.forEach(function (k) {
@@ -479,7 +508,7 @@
     function recalc() {
         if (!cfg || !loadedAt || sendState && sendState.running) return;
         var t0 = {}, list = [];
-        cfg.porder.forEach(function (pid) { t0[pid] = targetMs(cfg.profiles[pid]); });
+        cfg.porder.forEach(function (pid) { t0[pid] = night ? nightMs() : targetMs(cfg.profiles[pid]); });
         var prev = {};
         if (plan && sendState) plan.list.forEach(function (r) { if (sendState.done[r.id]) prev[r.id] = r; });
         Object.keys(V).forEach(function (id) {
@@ -618,7 +647,7 @@
         '#rd .rd-hint{color:var(--muted);font-size:12.5px}#rd .rd-hint b{color:var(--ink);font-weight:600}' +
         '#rd .rd-chips{display:flex;gap:6px;flex-wrap:wrap}#rd .c{padding:6px 12px;border-radius:999px;background:rgba(0,0,0,.25);color:var(--muted);opacity:.55;cursor:pointer;font-size:13px;user-select:none;border:1px solid var(--rule);text-decoration:line-through;text-decoration-color:rgba(184,170,150,.5)}' +
         '#rd .c.on{opacity:1;color:var(--ink);background:rgba(217,164,65,.10);border-color:var(--line2);text-decoration:none}#rd .c:hover{border-color:var(--gold)}#rd .c small{color:var(--goldhi);margin-left:5px;font-size:11px;font-weight:600}#rd .c.sel{border-color:var(--gold);box-shadow:0 0 12px -3px rgba(217,164,65,.6)}' +
-        '#rd .rd-prof{padding:12px 14px 14px;margin-bottom:10px;border-radius:14px;background:linear-gradient(160deg,var(--paper2),var(--paper) 60%,var(--bg2));box-shadow:0 0 0 1px var(--line)}#rd .rd-prof .rd-lbl{margin-top:12px}#rd .rd-ph{display:flex;align-items:baseline;gap:10px}#rd .rd-ph b{font:600 17px Cinzel,"Times New Roman",serif;letter-spacing:.03em;color:var(--ink)}#rd .rd-ttl{font:600 19px Cinzel,"Times New Roman",serif;letter-spacing:.03em;color:var(--goldhi)}#rd .rd-no{display:inline-grid;place-items:center;min-width:24px;height:24px;border-radius:999px;font:700 12px Inter,sans-serif;color:#1A1206;background:linear-gradient(180deg,var(--goldhi),var(--gold))}#rd input.rd-name{flex:1;min-width:120px;font:600 17px Cinzel,"Times New Roman",serif;color:var(--ink);background:transparent;border:1px solid transparent;border-radius:8px;padding:3px 6px;outline:none}#rd input.rd-name:hover,#rd input.rd-name:focus{border-color:var(--line2)}#rd .rd-tools{display:flex;gap:6px;margin-left:auto}#rd .rd-tools b{min-width:30px;height:30px;padding:0 8px;border-radius:999px;display:grid;place-items:center;cursor:pointer;color:var(--muted);font-weight:400;border:1px solid var(--rule);background:rgba(0,0,0,.25);font-size:12px}#rd .rd-tools b:hover{border-color:var(--gold);color:var(--goldhi)}#rd .rd-tools b.rd-del{color:var(--badt);border-color:rgba(217,75,69,.5);font-weight:600}#rd select.rd-sel{background:rgba(0,0,0,.35);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:6px 10px;font:14px Inter,sans-serif;color-scheme:dark;min-width:180px}#rd .rd-ph{align-items:center}#rd .rd-calc{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}#rd .rd-calc .btn{font-size:15px;padding:11px 20px}#rd .rd-pvt{font:600 17px Cinzel,"Times New Roman",serif;letter-spacing:.03em;color:var(--goldhi);margin:20px 2px 0}#rd .rd-why{margin:0 2px 12px;line-height:1.6}#rd .rd-nav{display:flex;gap:4px;margin:0 18px 14px;padding:4px;border-radius:12px;background:rgba(0,0,0,.3);border:1px solid var(--line)}#rd .rd-nav span{flex:1;text-align:center;padding:8px 6px;border-radius:9px;cursor:pointer;color:var(--muted);font-size:13.5px;font-weight:500;white-space:nowrap}#rd .rd-nav span:hover{color:var(--ink)}#rd .rd-nav span.on{background:linear-gradient(180deg,var(--goldhi),var(--gold));color:#1A1206;font-weight:600}#rd .rd-conn{font-size:12px;color:var(--ok);cursor:pointer;max-width:46%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#rd .rd-conn.off{color:var(--badt)}#rd .rd-ed{margin-top:10px;background:rgba(0,0,0,.28);border:1px solid var(--line2);border-radius:12px;padding:10px 12px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;font-size:13px}#rd .rd-ed b{color:var(--goldhi)}' +
+        '#rd .rd-prof{padding:12px 14px 14px;margin-bottom:10px;border-radius:14px;background:linear-gradient(160deg,var(--paper2),var(--paper) 60%,var(--bg2));box-shadow:0 0 0 1px var(--line)}#rd .rd-prof .rd-lbl{margin-top:12px}#rd .rd-ph{display:flex;align-items:baseline;gap:10px}#rd .rd-ph b{font:600 17px Cinzel,"Times New Roman",serif;letter-spacing:.03em;color:var(--ink)}#rd .rd-ttl{font:600 19px Cinzel,"Times New Roman",serif;letter-spacing:.03em;color:var(--goldhi)}#rd .rd-no{display:inline-grid;place-items:center;min-width:24px;height:24px;border-radius:999px;font:700 12px Inter,sans-serif;color:#1A1206;background:linear-gradient(180deg,var(--goldhi),var(--gold))}#rd input.rd-name{flex:1;min-width:120px;font:600 17px Cinzel,"Times New Roman",serif;color:var(--ink);background:transparent;border:1px solid transparent;border-radius:8px;padding:3px 6px;outline:none}#rd input.rd-name:hover,#rd input.rd-name:focus{border-color:var(--line2)}#rd .rd-tools{display:flex;gap:6px;margin-left:auto}#rd .rd-tools b{min-width:30px;height:30px;padding:0 8px;border-radius:999px;display:grid;place-items:center;cursor:pointer;color:var(--muted);font-weight:400;border:1px solid var(--rule);background:rgba(0,0,0,.25);font-size:12px}#rd .rd-tools b:hover{border-color:var(--gold);color:var(--goldhi)}#rd .rd-tools b.rd-del{color:var(--badt);border-color:rgba(217,75,69,.5);font-weight:600}#rd select.rd-sel{background:rgba(0,0,0,.35);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:6px 10px;font:14px Inter,sans-serif;color-scheme:dark;min-width:180px}#rd .rd-ph{align-items:center}#rd input.rd-times{width:210px;max-width:100%;background:rgba(0,0,0,.35);border:1px solid var(--line);color:var(--ink);border-radius:9px;padding:8px 10px;font:14px Inter,sans-serif;outline:none}#rd input.rd-times:focus{border-color:var(--gold);box-shadow:0 0 0 3px var(--soft)}#rd .rd-calc{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}#rd .rd-calc .btn{font-size:15px;padding:11px 20px}#rd .rd-night{display:flex;align-items:center;gap:10px 12px;flex-wrap:wrap;margin-bottom:14px;padding:10px 14px;border-radius:14px;border:1px solid var(--line2);background:linear-gradient(120deg,rgba(60,80,140,.28),rgba(27,26,32,.9) 60%)}#rd .rd-night>div{flex:1;min-width:170px}#rd .rd-night b{font-size:15px;color:var(--ink)}#rd .rd-moon{font-size:22px}#rd .rd-night .btn{font-size:15px;padding:10px 18px}#rd .rd-night input.t{width:70px;font-size:18px}#rd .rd-pvt{font:600 17px Cinzel,"Times New Roman",serif;letter-spacing:.03em;color:var(--goldhi);margin:20px 2px 0}#rd .rd-why{margin:0 2px 12px;line-height:1.6}#rd .rd-nav{display:flex;gap:4px;margin:0 18px 14px;padding:4px;border-radius:12px;background:rgba(0,0,0,.3);border:1px solid var(--line)}#rd .rd-nav span{flex:1;text-align:center;padding:8px 6px;border-radius:9px;cursor:pointer;color:var(--muted);font-size:13.5px;font-weight:500;white-space:nowrap}#rd .rd-nav span:hover{color:var(--ink)}#rd .rd-nav span.on{background:linear-gradient(180deg,var(--goldhi),var(--gold));color:#1A1206;font-weight:600}#rd .rd-conn{font-size:12px;color:var(--ok);cursor:pointer;max-width:46%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#rd .rd-conn.off{color:var(--badt)}#rd .rd-ed{margin-top:10px;background:rgba(0,0,0,.28);border:1px solid var(--line2);border-radius:12px;padding:10px 12px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;font-size:13px}#rd .rd-ed b{color:var(--goldhi)}' +
         '#rd .btn{font:600 15px Inter,sans-serif;padding:11px 22px;border-radius:11px;border:1px solid var(--gold);color:#1A1206;background:linear-gradient(180deg,var(--goldhi),var(--gold) 60%,var(--bronze));box-shadow:inset 0 1px 0 rgba(255,255,255,.25);cursor:pointer;transition:filter .15s,box-shadow .15s,transform .12s}' +
         '#rd .btn:hover{filter:brightness(1.08);box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 0 18px -4px rgba(217,164,65,.7)}#rd .btn:active{transform:translateY(1px)}#rd .btn:disabled{opacity:.5;cursor:default;filter:none}' +
         '#rd .btn.g{background:rgba(0,0,0,.25);color:var(--ink);border-color:var(--line2);box-shadow:none;font-size:13px;padding:7px 13px}#rd .btn.g:hover{border-color:var(--gold);color:var(--goldhi)}' +
@@ -669,7 +698,7 @@
             cfg = c.cfg; ver = c.v; toast('Sentinel nicht erreichbar – rechne mit dem Stand vom ' + new Date(c.ts).toLocaleString('de-DE'));
         }).then(function () {
             pollTimer = setInterval(poll, POLL);
-            return migrate().catch(function () {});
+            return migrate().then(repairImported).catch(function () {});
         }).then(function () {
             selP = cfg.porder[0]; phase = 'setup'; render();
             if (pend.length) flush();
@@ -685,15 +714,22 @@
         render.pending = false;
         if (!cfg.profiles[selP]) selP = cfg.porder[0];
         $('#rd-body').html(view === 'ov' ? ovHtml() : view === 'prof' ? profHtml() : mainHtml());
+        if (jump && view === 'main' && phase === 'preview' && plan) { jump = false; var pe = $('#rd .rd-pvt')[0] || $('#rd .rd-sum')[0]; if (pe && pe.scrollIntoView) pe.scrollIntoView({ block: 'start' }); }
     }
     function retInput(pid) {
         var p = cfg.profiles[pid], r = p.ret || {}, mode = r.mode || 'multi', t = targetMs(p);
         var input = mode === 'duration' ? '<input class="t" data-p="' + pid + '" data-k="hours" inputmode="numeric" value="' + Math.max(1, Math.round(+r.hours || 4)) + '"> <span class="rd-hint">Stunden · zurück <b>' + when(t) + '</b></span>'
             : mode === 'daily' ? '<input class="t" data-p="' + pid + '" data-k="daily" value="' + esc(r.daily || '07:30') + '"> <span class="rd-hint">zurück <b>' + when(t) + '</b> · in ' + dur((t - nowMs()) / 1000) + '</span>'
-            : '<span class="rd-hint">nächste Zeit aus dem Wochenplan: <b>' + when(t) + '</b> · in ' + dur((t - nowMs()) / 1000) + '</span>';
+            : '<input class="rd-times" data-p="' + pid + '" placeholder="Wochenplan" title="eigene Zeiten, z. B. 8, 12:30, 22 – leer = Wochenplan aus Sentinel" value="' + esc((ownTimes(r) || []).join(', ')) + '"> <span class="rd-hint">' + (ownTimes(r) ? '' : 'aus dem Wochenplan · ') + 'zurück <b>' + when(t) + '</b> · in ' + dur((t - nowMs()) / 1000) + '</span>';
         return '<div class="rd-row"><div class="rd-seg">' + [['duration', 'Laufzeit'], ['daily', 'Täglich um'], ['multi', 'Mehrere Zeiten']].map(function (m) {
             return '<span data-p="' + pid + '" data-m="' + m[0] + '" class="' + (m[0] === mode ? 'on' : '') + '">' + m[1] + '</span>';
-        }).join('') + '</div>' + input + '</div>';
+        }).join('') + '</div>' + input + '</div>' + goalHtml(pid);
+    }
+    function goalHtml(pid) {
+        var rate = cfg.profiles[pid].goal === 'rate';
+        return '<div class="rd-lbl">Ziel</div><div class="rd-row"><div class="rd-seg">' +
+            '<span data-p="' + pid + '" data-g="max" class="' + (rate ? '' : 'on') + '">Meiste Beute</span><span data-p="' + pid + '" data-g="rate" class="' + (rate ? 'on' : '') + '">Beute pro Stunde</span></div>' +
+            '<span class="rd-hint">' + (rate ? 'kürzer unterwegs – lohnt sich, wenn du gleich wieder losschickst' : 'obere Stufen zuerst, Truppen bleiben bis zur Rückkehr draußen') + '</span></div>';
     }
     function unitsHtml(pid) {
         var p = cfg.profiles[pid], eu = edUnit && edUnit.p === pid ? edUnit.u : null;
@@ -712,7 +748,9 @@
     function mainHtml() {
         var cnt = {};
         if (phase === 'preview' && plan) plan.list.forEach(function (x) { cnt[x.pid] = (cnt[x.pid] || 0) + 1; });
-        var h = '<div class="rd-pp">' + cfg.porder.map(function (id) {
+        var h = '<div class="rd-night"><span class="rd-moon">🌙</span><div><b>Nachtmodus</b><div class="rd-hint">alle Profile, meiste Beute, zurück ' + when(nightMs()) + '</div></div>' +
+            '<label class="rd-hint">bis <input class="t" data-k="night" value="' + esc(nightTime()) + '"></label><button class="btn' + (phase === 'preview' && plan && !night ? ' g' : '') + '" id="rd-nightgo">Nacht berechnen</button></div>';
+        h += '<div class="rd-pp">' + cfg.porder.map(function (id) {
             return '<span data-p="' + id + '" class="' + (id === selP ? 'on' : '') + '">' + esc(cfg.profiles[id].name) + (cnt[id] != null ? '<small>' + cnt[id] + '</small>' : '') + '</span>';
         }).join('') + '</div>';
         h += '<div class="rd-lbl">Rückkehr · ' + esc(cfg.profiles[selP].name) + '</div>' + retInput(selP);
@@ -754,7 +792,7 @@
             vill++; sq += n; loot += x.loot; rate += x.rate || 0; ends.push(x.end);
         });
         var ps = packs(), fails = Object.keys(sendState.failed).length;
-        if (cfg.porder.length > 1) h += '<div class="rd-pvt">Vorschau · ' + (scope === 'all' ? 'alle Profile' : esc((cfg.profiles[scope] || {}).name || '')) + '</div>';
+        if (cfg.porder.length > 1 || night) h += '<div class="rd-pvt">Vorschau · ' + (night ? '🌙 Nacht, alle Profile bis ' + when(nightMs()) : scope === 'all' ? 'alle Profile' : esc((cfg.profiles[scope] || {}).name || '')) + '</div>';
         h += '<div class="rd-sum"><span class="rd-big">' + fmt(loot) + '</span><span><b>' + fmt(rate) + '</b>/h</span><span><b>' + vill + '</b> Dörfer · ' + sq + ' Trupps</span>' +
             (ends.length ? '<span>zurück <b>' + hm(Math.min.apply(null, ends)) + (Math.max.apply(null, ends) - Math.min.apply(null, ends) > 60000 ? '–' + hm(Math.max.apply(null, ends)) : '') + '</b></span>' : '') + '</div>';
         var wn = { time: 0, farm: 0, run: 0 };
@@ -828,20 +866,50 @@
                 var ops = [], order = cfg.porder.slice(), std = names.filter(function (n) { return key(n) === 'standard'; })[0] || names[0];
                 names.forEach(function (name, i) {
                     var s = old.list[name].settings || {}, j = function (k, d) { try { return JSON.parse(s[k]) || d; } catch (e) { return d; } };
-                    var te = j('troopTypeEnabled', {}), kh = j('keepHome', {}), mx = j('maxSend', {}), rt = j('runTimes', {});
+                    var te = j('troopTypeEnabled', {}), kh = j('keepHome', {}), mx = j('maxSend', {});
                     var id = fresh && name === std ? fresh : 'm' + Date.now().toString(36) + i, units = {};
                     UNITS.forEach(function (u) { units[u] = { on: te[u] != null ? (te[u] === true || te[u] === 'true') : u !== 'knight', res: parseInt(kh[u], 10) || 0, max: parseInt(mx[u], 10) || 0 }; });
-                    var hours = Math.max(1, Math.round(parseFloat(String(rt.off != null ? rt.off : 4).replace(',', '.')) || 4));
                     var g = String(old.list[name].group || '0'); if (g === allGroupId) g = '0';
                     var gn = g === '0' ? 'Alle' : ((groups || []).filter(function (x) { return x.id === g; })[0] || { name: 'Gruppe ' + g }).name;
-                    ops.push({ p: 'profiles.' + id, v: { id: id, name: name, group: g, group_name: gn, ret: { mode: 'duration', hours: hours, daily: '07:30' }, units: units } });
+                    ops.push({ p: 'profiles.' + id, v: { id: id, name: name, group: g, group_name: gn, ret: oldRet(s), goal: 'max', units: units } });
                     if (order.indexOf(id) < 0) order.push(id);
                 });
                 ops.push({ p: 'porder', v: order }, { p: 'opts.migrated', v: ((cfg.opts || {}).migrated || []).concat(names) });
                 queue(ops);
                 toast(names.length === 1 ? 'Altes Profil „' + names[0] + '“ übernommen' : names.length + ' alte Profile übernommen');
             }
-            lsSet('raider_migrated', true);
+            lsSet('raider_migrated', true); lsSet('raider_fix1', true);
+        });
+    }
+    /* Rückkehr-Art aus dem alten Skript: feste Stunden, täglich um oder mehrere Zeiten (je Profil) */
+    function oldRet(s) {
+        var j = function (k, d) { try { return JSON.parse(s[k]) || d; } catch (e) { return d; } };
+        var h = parseFloat(String((j('runTimes', {}).off) != null ? j('runTimes', {}).off : 4).replace(',', '.')) || 4;
+        var r = { mode: 'duration', hours: Math.max(1, Math.round(h)), daily: '07:30' }, d = parseTimes(j('msDaily', { off: '08:00' }).off);
+        if (s.msTimeMode === 'daily' && d.length) { r.mode = 'daily'; r.daily = d[0]; }
+        if (s.msTimeMode === 'slots') {
+            var sl = j('msSlots', {}), t = parseTimes(typeof sl.times === 'string' ? sl.times : '08:00, 12:00, 16:00, 20:00, 00:00');
+            if (t.length) { r.mode = 'multi'; r.times = t; r.gap = sl.min != null ? +sl.min || 0 : 30; }
+        }
+        return r;
+    }
+    /* Einmal je Gerät: Frühere Fassungen haben „täglich um“ und „mehrere Zeiten“ als feste Stunden übernommen. Nachtragen,
+       aber nur, wo seitdem niemand die Rückkehr geändert hat. */
+    function repairImported() {
+        var old = oldProfiles();
+        if (!old || !online || !lsGet('raider_migrated', false) || lsGet('raider_fix1', false)) return Promise.resolve();
+        return sApi('hist').then(function (d) {
+            var ops = [], fixed = [], key = function (n) { return String(n).trim().toLowerCase(); };
+            Object.keys(old.list).forEach(function (name) {
+                var s = old.list[name].settings || {}, want = oldRet(s), pid = cfg.porder.filter(function (x) { return key(cfg.profiles[x].name) === key(name); })[0];
+                if (!pid || want.mode === 'duration') return;
+                var r = cfg.profiles[pid].ret || {};
+                if (r.mode !== 'duration' || Math.abs((+r.hours || 0) - want.hours) > 0.6) return;
+                if ((d.hist || []).some(function (e) { return String(e.p).indexOf('profiles.' + pid + '.ret') === 0; })) return;
+                ops.push({ p: 'profiles.' + pid + '.ret', v: want }); fixed.push(name);
+            });
+            if (ops.length) { queue(ops); toast('Rückkehrzeit aus dem alten Skript nachgetragen: ' + fixed.join(', ')); }
+            lsSet('raider_fix1', true);
         });
     }
 
@@ -855,11 +923,12 @@
         if (phase === 'preview' && plan && !/^(name|group)/.test(path)) recalc(); else render();
         queue([{ p: key, v: value }], 500);
     }
-    function calc(what) {
+    function calc(what, isNight) {
         if (sending) return;
+        night = !!isNight;
         var sent = sendState && sendState.sent;
         scope = what; skipped = {}; sendState = null; plan = null;
-        edUnit = null; phase = 'preview'; view = 'main';
+        edUnit = null; phase = 'preview'; view = 'main'; jump = true;
         /* nach dem Abschicken frisch laden: Truppen und freie Stufen haben sich geändert */
         if (!loadedAt || sent || needGroups().some(function (g) { return !member[g]; })) return loadAll();
         recalc();
@@ -881,7 +950,7 @@
             if (a === 'reload') { params = {}; loadAll(); }
             if (a === 'cfg') window.open(LINK.url.replace(/\/$/, '') + '/raider', '_blank');
         });
-        $r.on('click', '.rd-seg span', function () { profileSet(String($(this).data('p')), 'ret.mode', $(this).data('m')); });
+        $r.on('click', '.rd-seg span', function () { if ($(this).data('g')) return profileSet(String($(this).data('p')), 'goal', $(this).data('g')); profileSet(String($(this).data('p')), 'ret.mode', $(this).data('m')); });
         $r.on('click', '.rd-chips .c', function () {
             var pid = String($(this).data('p')), pu = cfg.profiles[pid].units || {};
             if ($(this).data('edit')) { edUnit = edUnit && edUnit.p === pid ? null : { p: pid, u: worldUnits.filter(function (u) { return (pu[u] || {}).on; })[0] || worldUnits[0] }; render(); return; }
@@ -893,10 +962,17 @@
         $r.on('input', 'input.t', function () {
             var pid = String($(this).data('p')), k = $(this).data('k'), val = $(this).val();
             if (k === 'hours') { var n = parseInt(String(val).replace(/\D/g, ''), 10); if (String(val).replace(/\D/g, '') !== String(val)) $(this).val(isNaN(n) ? '' : n); if (n > 0 && n < 200) profileSet(pid, 'ret.hours', n); }
+            if (k === 'night') {
+                var q = String(val).match(/^(\d{1,2})[:.]?(\d{2})$/);
+                if (q && +q[1] < 24 && +q[2] < 60) { queue([{ p: 'opts.night', v: ('0' + q[1]).slice(-2) + ':' + q[2] }], 500); if (night && phase === 'preview' && plan) recalc(); else render(); }
+                return;
+            }
             if (k === 'daily') { var m = String(val).match(/^(\d{1,2})[:.]?(\d{2})$/); if (m && +m[1] < 24 && +m[2] < 60) profileSet(pid, 'ret.daily', ('0' + m[1]).slice(-2) + ':' + m[2]); }
         });
         $r.on('input', 'input.n', function () { var n = parseInt($(this).val(), 10); profileSet(String($(this).data('p')), 'units.' + edUnit.u + '.' + $(this).data('r'), n > 0 ? n : 0); });
+        $r.on('change', 'input.rd-times', function () { profileSet(String($(this).data('p')), 'ret.times', parseTimes($(this).val())); });
         $r.on('click', '#rd-calc', function () { calc(selP); });
+        $r.on('click', '#rd-nightgo', function () { calc('all', true); });
         $r.on('click', '#rd-calcall', function () { calc('all'); });
         $r.on('click', '.rd-pp span', function () {
             if (sending) return;
@@ -930,7 +1006,7 @@
             setTimeout(function () { var el = $('#rd input.rd-name[data-p="' + id + '"]')[0]; if (el) { el.focus(); el.select(); } }, 50);
         });
         $r.on('focusout', 'input', function () { setTimeout(function () { if (render.pending) render(); }, 60); });
-        $r.on('keydown', 'input', function (e) { if (e.key === 'Enter') { e.preventDefault(); this.blur(); } });
+        $r.on('keydown', 'input', function (e) { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); this.blur(); }   /* Enter im Feld nur übernehmen – nie berechnen oder abschicken */ });
         $r.on('click', '.rd-list:not(.ov) .r[data-v]', function () {
             var id = String($(this).data('v'));
             if (sendState.done[id] || sending) return;

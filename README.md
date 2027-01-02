@@ -30,9 +30,11 @@ offene Raider-Fenster übernehmen Änderungen live.
 
 - **Zwei Knöpfe:** „… berechnen“ nimmt nur das gewählte Profil mit seiner ganzen Dorfgruppe. „Alle Profile berechnen“ ordnet jedes Dorf
   einem Profil zu (oben = Vorrang) und zeigt eine gemeinsame Vorschau. Abschicken: ein Klick (oder **Enter**) je Paket mit höchstens 50 Dörfern.
-- **Rückkehr:** Laufzeit, Täglich um oder Mehrere Zeiten (Wochenplan in Sentinel, mit Mindestabstand).
-- **Beste Beute pro Stunde:** alle freien Stufen werden durchgerechnet, jeder Trupp mindestens 10 Einheiten, nie später als die Rückkehrzeit.
-- **Dorf auf einmal frei:** Läuft noch eine Stufe länger, kommen die neuen bis dahin mit zurück.
+- **Rückkehr:** Laufzeit, Täglich um oder Mehrere Zeiten (eigene Zeiten je Profil oder der Wochenplan aus Sentinel).
+- **Ziel je Profil:** „Meiste Beute“ füllt die oberen Stufen bis zur Rückkehrzeit (Standard), „Beute pro Stunde“ hält die Trupps kürzer.
+  Jeder Trupp hat mindestens 10 Einheiten und ist nie später als die Rückkehrzeit zurück.
+- **Nachtmodus:** ein Tipp rechnet alle Profile mit der meisten Beute bis zur eingestellten Uhrzeit am Morgen.
+- **Dorf auf einmal frei:** Läuft in einem Dorf schon eine Stufe, kommen neue Trupps spätestens mit ihr zurück (nicht im Nachtmodus).
 - **Mit Sentinel-Wissen:** LKav in Farm-Dörfern bleiben
   für FarmGod/Reaper zu Hause, Dörfer mit gleich anstehenden Befehlen aus Angriffsplänen bleiben zu Hause.
 - **Rückmeldung:** Fehlgeschlagene Dörfer werden markiert („nochmal“). Abgeschickte Rückkehrzeiten gehen an Sentinel

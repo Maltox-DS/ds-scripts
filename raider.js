@@ -12,7 +12,7 @@
  */
 (function () {
     'use strict';
-    var VERSION = '1.4.2';
+    var VERSION = '1.4.3';
     if (window.__raider && window.__raider.open) { window.__raider.open(); return; }
     if (typeof game_data === 'undefined' || typeof $ === 'undefined') { alert('Raider bitte im Spiel starten.'); return; }
 
@@ -393,7 +393,13 @@
         res.end = res.run = running.length ? Math.max.apply(null, running) : 0;
         if (!free.length) { res.notes.push(running.length ? 'alle Stufen unterwegs' : 'keine Stufe frei'); return res; }
         var T = (T0 - now) / 1000;
-        if (o.align && res.end > T0) { T = (res.end - now) / 1000; res.notes.push('mit Stufe bis ' + hm(res.end)); }
+        /* Läuft im Dorf schon etwas: neue Trupps kommen mit dem letzten laufenden zurück – nicht später, dann ist das ganze Dorf auf einmal frei */
+        var tied = o.align && res.run > now;
+        if (tied) {
+            T = (res.run - now) / 1000 - 90;   /* kleiner Puffer: zwischen Berechnen und Abschicken vergeht etwas Zeit */
+            if (T < (P(free[0]).init + 60) * P(free[0]).fac) { res.notes.push('wartet auf Stufe bis ' + hm(res.run)); return res; }   /* lohnt nicht mehr: danach alles zusammen schicken */
+            res.notes.push('mit Stufe bis ' + hm(res.run));
+        }
         if (o.plans && sd.plan && sd.plan * 1000 < now + T * 1000) { res.notes.push('Angriffsplan ' + hm(sd.plan * 1000)); res.off = true; return res; }
         if (!(T > 60)) { res.notes.push('Rückkehrzeit zu nah'); return res; }
         /* erlaubte Truppen */
@@ -432,6 +438,15 @@
                 var left = used[u] - parts.reduce(function (s, q) { return s + q.n; }, 0);
                 parts.sort(function (a, b) { return b.f - a.f; }).forEach(function (q) { if (left > 0) { q.n++; left--; } if (q.n > 0) sq[q.k][u] = q.n; });
             });
+            /* Rundung: kein Trupp darf über die Laufzeit hinaus tragen – kleinste Einheit wieder heraus */
+            list.forEach(function (k) {
+                var guard = 50;
+                while (guard-- > 0 && capOf(sq[k]) > capMax[k] + 1e-6) {
+                    var u = Object.keys(sq[k]).sort(function (a, b) { return CARRY[a] - CARRY[b]; })[0];
+                    if (!u) break;
+                    if (--sq[k][u] <= 0) delete sq[k][u];
+                }
+            });
             return sq;
         }
         function cnt(s) { var n = 0; Object.keys(s).forEach(function (u) { n += s[u]; }); return n; }
@@ -446,7 +461,7 @@
             cand.forEach(function (k) { var c = capOf(s[k]), d = stageDur(k, c); if (d > 0) rate += c * P(k).lf / d; });
             if (!best || rate > best.rate + 1e-9) best = { rate: rate, list: cand, sq: s };
         }
-        if (!best) { res.notes.push('zu wenig Truppen (unter ' + MIN_UNITS + ')'); return res; }
+        if (!best) { res.notes.push(tied ? 'wartet auf Stufe bis ' + hm(res.run) : 'zu wenig Truppen (unter ' + MIN_UNITS + ')'); if (tied) res.notes.shift(); return res; }
         best.list.forEach(function (k) {
             var s = best.sq[k]; if (!cnt(s)) return;
             var c = capOf(s), d = stageDur(k, c) * 1000;
@@ -458,7 +473,7 @@
         /* bleiben erlaubte Truppen übrig, reicht die Laufzeit nicht für alle */
         var usedCap = 0;
         Object.keys(res.sq).forEach(function (k) { usedCap += capOf(res.sq[k].units); });
-        if (usedCap < C * 0.97) { res.why.time = 1; res.notes.push('Zeit zu kurz für alle Truppen'); }
+        if (usedCap < C * 0.97) { if (tied) res.why.run = 1; else { res.why.time = 1; res.notes.push('Zeit zu kurz für alle Truppen'); } }
         return res;
     }
     function recalc() {
@@ -742,10 +757,11 @@
         if (cfg.porder.length > 1) h += '<div class="rd-pvt">Vorschau · ' + (scope === 'all' ? 'alle Profile' : esc((cfg.profiles[scope] || {}).name || '')) + '</div>';
         h += '<div class="rd-sum"><span class="rd-big">' + fmt(loot) + '</span><span><b>' + fmt(rate) + '</b>/h</span><span><b>' + vill + '</b> Dörfer · ' + sq + ' Trupps</span>' +
             (ends.length ? '<span>zurück <b>' + hm(Math.min.apply(null, ends)) + (Math.max.apply(null, ends) - Math.min.apply(null, ends) > 60000 ? '–' + hm(Math.max.apply(null, ends)) : '') + '</b></span>' : '') + '</div>';
-        var wn = { time: 0, farm: 0 };
+        var wn = { time: 0, farm: 0, run: 0 };
         rows.forEach(function (x) { Object.keys(x.why || {}).forEach(function (k) { wn[k]++; }); });
         var why = [];
         if (wn.time) why.push('<b>' + wn.time + '×</b> Laufzeit zu kurz für alle Truppen – der Rest bleibt zu Hause, längere Rückkehr nimmt mehr mit');
+        if (wn.run) why.push('<b>' + wn.run + '×</b> neue Trupps kürzer, damit sie mit der laufenden Stufe zurück sind – der Rest bleibt zu Hause');
         if (wn.farm) why.push('<b>' + wn.farm + '×</b> LKav bleibt fürs Farmen zu Hause (Farm-Gruppe)');
         if (why.length) h += '<div class="rd-hint rd-why">' + why.join('<br>') + '</div>';
         h += '<div class="rd-list"><div class="r h"><span>Dorf</span><span class="s">1</span><span class="s">2</span><span class="s">3</span><span class="s">4</span><span class="l">Beute</span><span class="l">zurück</span></div>';

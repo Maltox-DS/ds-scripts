@@ -6,6 +6,91 @@
    Nur Statistik:            javascript:window.msMode='stats';$.getScript('https://cdn.jsdelivr.net/gh/Maltox-DS/ds-scripts@main/massScavengeExtended.js');void 0; */
 var premiumBtnEnabled = false;
 
+/* [Maltox] Gemeinsame Bot-Schutz-Erkennung (gleicher Block in Reaper, FarmGod, Ranger, Raubzug).
+   Am PC zeigt das Spiel „Bot-Schutz“ in der Questleiste (#botprotection_quest) und nimmt es nach dem Lösen
+   selbst wieder weg. Reste wie der unsichtbare Captcha-Rahmen zählen dort nicht.
+   Ist das Rätsel offen, bleibt alles angehalten. */
+window.dsBot = window.dsBot || (function () {
+  const SEL = '#botprotection_quest, .bot-protection-row';
+  const FRAMES = 'iframe[src*="hcaptcha"], iframe[src*="recaptcha"]';
+  let old = new WeakSet();   // Reste eines bestätigt gelösten Rätsels (Handy)
+  let libOk = false;
+  let after = null;
+  const lib = () => !!(window.hcaptcha || window.grecaptcha);
+  const desktop = () => !!document.querySelector('#questlog_new') && !document.querySelector('#mobileHeader');
+  const shown = (el) => {
+    const r = el.getBoundingClientRect();
+    if (r.width < 100 || r.height < 100 || r.bottom <= 0 || r.right <= 0) return false;
+    for (let e = el; e && e.nodeType === 1; e = e.parentElement) {
+      const c = getComputedStyle(e);
+      if (c.display === 'none' || c.visibility === 'hidden' || c.opacity === '0') return false;
+    }
+    return true;
+  };
+  // Rätsel offen? libNew: Captcha-Bibliothek wurde erst nach dem Skriptstart geladen
+  const now = (libNew) => {
+    const frames = [...document.querySelectorAll(FRAMES)];
+    if (frames.some(shown)) return true;
+    const marks = [...document.querySelectorAll(SEL)];
+    if (desktop()) return marks.length > 0;
+    return marks.concat(frames).some((el) => !old.has(el)) || (!!libNew && lib() && !libOk);
+  };
+  // Am Handy fehlt das Zeichen auf der Seite: einmal beim Spiel nachsehen, ob der Schutz weg ist
+  const check = () =>
+    fetch(location.href.split('#')[0], { credentials: 'same-origin', cache: 'no-store' })
+      .then((r) => (r.ok ? r.text() : ''))
+      .then((html) => /game_data/.test(html) &&
+        !new DOMParser().parseFromString(html, 'text/html').querySelector(SEL + ', ' + FRAMES))
+      .catch(() => false);
+  const close = () => { const b = document.getElementById('dsBotBox'); if (b) b.remove(); };
+  // Hinweis mit Knopf. Weiter geht es nur nach einem echten Klick/Tipp, nie per Taste oder Skript.
+  const ask = (name, cb) => {
+    after = cb;
+    if (document.getElementById('dsBotBox')) return;
+    const box = document.createElement('div');
+    box.id = 'dsBotBox';
+    box.style.cssText = 'position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 96px);transform:translateX(-50%);z-index:2147483000;width:min(380px,92vw);box-sizing:border-box;' +
+      'background:#1B1A20;color:#F7F1E7;border:1px solid #D9A441;border-radius:14px;padding:13px 14px;font:14px/1.4 Inter,system-ui,sans-serif;text-align:left;box-shadow:0 12px 34px rgba(0,0,0,.6)';
+    const text = document.createElement('div');
+    text.textContent = name + ' ist angehalten. Bitte erst das Bot-Rätsel im Spiel lösen, dann hier weitermachen.';
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;gap:8px;margin-top:10px';
+    const mk = (label, gold) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.tabIndex = -1; b.textContent = label;
+      b.style.cssText = 'font:600 14px Inter,system-ui,sans-serif;min-height:42px;padding:8px 14px;border-radius:10px;cursor:pointer;border:1px solid #D9A441;' +
+        (gold ? 'flex:1;background:#D9A441;color:#1A1206' : 'background:transparent;color:#F7F1E7');
+      row.appendChild(b);
+      return b;
+    };
+    const go = mk('Gelöst – weiter', true);
+    const no = mk('Schließen', false);
+    no.addEventListener('click', close);
+    go.addEventListener('click', (e) => {
+      if (!e.isTrusted || e.detail === 0 || go.disabled) return;
+      const open = () => { text.textContent = 'Der Bot-Schutz ist noch aktiv. Bitte das Rätsel im Spiel lösen.'; };
+      const done = () => { const f = after; after = null; close(); if (f) f(); };
+      if (desktop()) return now() ? open() : done();
+      if ([...document.querySelectorAll(FRAMES)].some(shown)) return open();
+      go.disabled = true;
+      text.textContent = 'Prüfe …';
+      check().then((ok) => {
+        setTimeout(() => { go.disabled = false; }, 3000);
+        if (!ok) return open();
+        document.querySelectorAll(SEL + ', ' + FRAMES).forEach((el) => old.add(el));
+        libOk = true;
+        done();
+      });
+    });
+    box.append(text, row);
+    document.body.appendChild(box);
+  };
+  // Neuer Alarm: frühere Bestätigung gilt nicht mehr
+  const reset = () => { old = new WeakSet(); libOk = false; };
+  return { now, ask, reset, lib };
+})();
+
+
 (function () {
     var MAX_KEY = 'maxSend';
     var PROFILE_KEY = 'msProfiles';
@@ -1024,11 +1109,12 @@ var premiumBtnEnabled = false;
     }
     /* Bot-Schutz des Spiels: steht das Rätsel auf der Seite, wird nichts mehr geschickt */
     var botStop = false;
+    var captchaAtStart = window.dsBot.lib();
     var sendErrors = 0; /* Fehler beim Senden in Folge */
     function botschutz() {   /* am Handy: Spiel hat das Rätsel (hCaptcha / reCAPTCHA) nachgeladen = „B“-Knopf */
-        return !!document.querySelector('#botprotection_quest, .bot-protection-row') || !!(window.hcaptcha || window.grecaptcha);
+        return window.dsBot.now(!captchaAtStart);
     }
-    function botHinweis() { UI.ErrorMessage('Das Spiel stellt gerade ein Bot-Rätsel. Bitte erst lösen – es wurde nichts weiter geschickt.'); }
+    function botHinweis() { window.dsBot.reset(); window.dsBot.ask('Raubzug', function () { botStop = false; sendErrors = 0; }); }
     window.msSend = function (i, btn) {
         var gr = sendList[i];
         if (!gr || btn.disabled) return;
@@ -1039,7 +1125,7 @@ var premiumBtnEnabled = false;
     };
     function doSend(gr, btn) {
         if (botStop || botschutz()) {           /* vor jedem einzelnen Senden erneut prüfen */
-            if (!botStop) botHinweis();
+            botHinweis();
             botStop = true; btn.disabled = false; btn.value = 'Bot-Schutz'; return;
         }
         if (gr.orig != null && typeof sendGroup === 'function') { sendGroup(gr.orig, false); return groupDone(gr, btn, true); }
@@ -1053,6 +1139,7 @@ var premiumBtnEnabled = false;
                 if (!msg || sendErrors >= 2 || botschutz()) {
                     botStop = true;
                     UI.ErrorMessage('Der Server hat das Abschicken ' + (msg ? 'mehrmals' : 'unerwartet') + ' abgelehnt – es wird nichts weiter geschickt. Bitte prüfen, ob ein Bot-Rätsel offen ist.', 8000);
+                    botHinweis();
                 }
                 groupDone(gr, btn, false);
             });

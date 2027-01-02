@@ -6,6 +6,90 @@ ScriptAPI.register('FarmGod', true, 'Warre', 'nl.tribalwars@coma.innogames.de');
 
 window.FarmGod = {};
 
+/* [Maltox] Gemeinsame Bot-Schutz-Erkennung (gleicher Block in Reaper, FarmGod, Ranger, Raubzug).
+   Am PC zeigt das Spiel „Bot-Schutz“ in der Questleiste (#botprotection_quest) und nimmt es nach dem Lösen
+   selbst wieder weg. Reste wie der unsichtbare Captcha-Rahmen zählen dort nicht.
+   Ist das Rätsel offen, bleibt alles angehalten. */
+window.dsBot = window.dsBot || (function () {
+  const SEL = '#botprotection_quest, .bot-protection-row';
+  const FRAMES = 'iframe[src*="hcaptcha"], iframe[src*="recaptcha"]';
+  let old = new WeakSet();   // Reste eines bestätigt gelösten Rätsels (Handy)
+  let libOk = false;
+  let after = null;
+  const lib = () => !!(window.hcaptcha || window.grecaptcha);
+  const desktop = () => !!document.querySelector('#questlog_new') && !document.querySelector('#mobileHeader');
+  const shown = (el) => {
+    const r = el.getBoundingClientRect();
+    if (r.width < 100 || r.height < 100 || r.bottom <= 0 || r.right <= 0) return false;
+    for (let e = el; e && e.nodeType === 1; e = e.parentElement) {
+      const c = getComputedStyle(e);
+      if (c.display === 'none' || c.visibility === 'hidden' || c.opacity === '0') return false;
+    }
+    return true;
+  };
+  // Rätsel offen? libNew: Captcha-Bibliothek wurde erst nach dem Skriptstart geladen
+  const now = (libNew) => {
+    const frames = [...document.querySelectorAll(FRAMES)];
+    if (frames.some(shown)) return true;
+    const marks = [...document.querySelectorAll(SEL)];
+    if (desktop()) return marks.length > 0;
+    return marks.concat(frames).some((el) => !old.has(el)) || (!!libNew && lib() && !libOk);
+  };
+  // Am Handy fehlt das Zeichen auf der Seite: einmal beim Spiel nachsehen, ob der Schutz weg ist
+  const check = () =>
+    fetch(location.href.split('#')[0], { credentials: 'same-origin', cache: 'no-store' })
+      .then((r) => (r.ok ? r.text() : ''))
+      .then((html) => /game_data/.test(html) &&
+        !new DOMParser().parseFromString(html, 'text/html').querySelector(SEL + ', ' + FRAMES))
+      .catch(() => false);
+  const close = () => { const b = document.getElementById('dsBotBox'); if (b) b.remove(); };
+  // Hinweis mit Knopf. Weiter geht es nur nach einem echten Klick/Tipp, nie per Taste oder Skript.
+  const ask = (name, cb) => {
+    after = cb;
+    if (document.getElementById('dsBotBox')) return;
+    const box = document.createElement('div');
+    box.id = 'dsBotBox';
+    box.style.cssText = 'position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 96px);transform:translateX(-50%);z-index:2147483000;width:min(380px,92vw);box-sizing:border-box;' +
+      'background:#1B1A20;color:#F7F1E7;border:1px solid #D9A441;border-radius:14px;padding:13px 14px;font:14px/1.4 Inter,system-ui,sans-serif;text-align:left;box-shadow:0 12px 34px rgba(0,0,0,.6)';
+    const text = document.createElement('div');
+    text.textContent = name + ' ist angehalten. Bitte erst das Bot-Rätsel im Spiel lösen, dann hier weitermachen.';
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;gap:8px;margin-top:10px';
+    const mk = (label, gold) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.tabIndex = -1; b.textContent = label;
+      b.style.cssText = 'font:600 14px Inter,system-ui,sans-serif;min-height:42px;padding:8px 14px;border-radius:10px;cursor:pointer;border:1px solid #D9A441;' +
+        (gold ? 'flex:1;background:#D9A441;color:#1A1206' : 'background:transparent;color:#F7F1E7');
+      row.appendChild(b);
+      return b;
+    };
+    const go = mk('Gelöst – weiter', true);
+    const no = mk('Schließen', false);
+    no.addEventListener('click', close);
+    go.addEventListener('click', (e) => {
+      if (!e.isTrusted || e.detail === 0 || go.disabled) return;
+      const open = () => { text.textContent = 'Der Bot-Schutz ist noch aktiv. Bitte das Rätsel im Spiel lösen.'; };
+      const done = () => { const f = after; after = null; close(); if (f) f(); };
+      if (desktop()) return now() ? open() : done();
+      if ([...document.querySelectorAll(FRAMES)].some(shown)) return open();
+      go.disabled = true;
+      text.textContent = 'Prüfe …';
+      check().then((ok) => {
+        setTimeout(() => { go.disabled = false; }, 3000);
+        if (!ok) return open();
+        document.querySelectorAll(SEL + ', ' + FRAMES).forEach((el) => old.add(el));
+        libOk = true;
+        done();
+      });
+    });
+    box.append(text, row);
+    document.body.appendChild(box);
+  };
+  // Neuer Alarm: frühere Bestätigung gilt nicht mehr
+  const reset = () => { old = new WeakSet(); libOk = false; };
+  return { now, ask, reset, lib };
+})();
+
 /* [Maltox] Bot-Schutz des Spiels: steht das Rätsel auf der Seite oder kommt es in einer geladenen Seite,
    hält FarmGod sofort an – nichts wird weiter geladen oder geschickt. */
 window.FarmGod.botSel = '#botprotection_quest, .bot-protection-row';
@@ -16,13 +100,8 @@ window.FarmGod.botStop = false;
    Rätsel-Fenster auf der Seite steht. War hCaptcha schon beim Start geladen (z. B. von einem
    bereits gelösten Rätsel, die Bibliothek bleibt bis zum Neuladen), blockiert das nicht mehr. */
 window.FarmGod.captchaAtStart = !!(window.hcaptcha || window.grecaptcha);
-window.FarmGod.botCaptcha = function () {
-  const lib = !!(window.hcaptcha || window.grecaptcha);
-  if (lib && !window.FarmGod.captchaAtStart) return true;
-  return !!document.querySelector('iframe[src*="hcaptcha"], iframe[src*="recaptcha"]');
-};
 window.FarmGod.botNow = function () {
-  return !!document.querySelector(window.FarmGod.botSel) || window.FarmGod.botCaptcha();
+  return window.dsBot.now(!window.FarmGod.captchaAtStart);
 };
 window.FarmGod.botIn = function ($html) {
   try {
@@ -31,11 +110,14 @@ window.FarmGod.botIn = function ($html) {
     return false;
   }
 };
-window.FarmGod.botAlarm = function () {
-  if (!window.FarmGod.botStop) {
-    UI.ErrorMessage('Das Spiel stellt gerade ein Bot-Rätsel. Bitte erst lösen und FarmGod danach neu starten – es hat angehalten.', 8000);
-  }
+window.FarmGod.botAlarm = function (cb) {
+  if (!window.FarmGod.botStop) window.dsBot.reset();
   window.FarmGod.botStop = true;
+  window.dsBot.ask('FarmGod', () => {
+    window.FarmGod.botStop = false;
+    if (window.FarmGod.botResume) window.FarmGod.botResume();
+    if (typeof cb === 'function') cb();
+  });
 };
 window.FarmGod.Library = (function () {
   /**** TribalWarsLibrary.js ****/
@@ -599,8 +681,9 @@ window.FarmGod.Main = (function (Library, Translation) {
 
   const init = function () {
     // [Maltox] Beim Start: steht das Rätsel schon da, gar nicht erst loslegen
+    window.FarmGod.botResume = () => { sendErrors = 0; };
     if (window.FarmGod.botNow()) {
-      window.FarmGod.botAlarm();
+      window.FarmGod.botAlarm(init);
       return;
     }
     window.FarmGod.botStop = false;
@@ -696,7 +779,7 @@ window.FarmGod.Main = (function (Library, Translation) {
                 // [Maltox] Nicht mehr endlos laden: Grund anzeigen
                 console.error('FarmGod Extended:', err);
                 let why = (err && err.message) || String(err || 'unbekannt');
-                if (/Bot-Schutz/.test(why)) why = 'Bot-Schutz erkannt (Rätsel). Falls keins offen ist: Seite neu laden und FarmGod neu starten.';
+                if (/Bot-Schutz/.test(why)) why = 'Bot-Schutz erkannt. Bitte das Rätsel lösen und FarmGod danach einfach neu starten.';
                 $('.optionsContent').html(
                   '<div class="info_box" style="text-align:left;"><b>FarmGod konnte nicht laden:</b><br>' +
                     $('<div>').text(why).html() +

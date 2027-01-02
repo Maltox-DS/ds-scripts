@@ -1,5 +1,5 @@
 /*
- * Collector by Maltox (vormals „Rohstoffe anfordern“) – Rohstoffe aus eigenen Dörfern anfordern, Buttons im Hauptgebäude und Adelshof (Version 1.25)
+ * Collector by Maltox (vormals „Rohstoffe anfordern“) – Rohstoffe aus eigenen Dörfern anfordern, Buttons im Hauptgebäude und Adelshof (Version 1.26)
  * Wird vom Tampermonkey-Loader rohstoffeAnfordern.user.js geladen:
  *   https://cdn.jsdelivr.net/gh/Maltox-DS/ds-scripts@main/rohstoffeAnfordernButtons.js
  * Oder über die Schnellleiste (auch am Handy) – auf jeder Seite, öffnet dann ein Auswahlfenster:
@@ -78,7 +78,7 @@
   // HTML einer Spielseite sicher parsen (ohne Skripte auszuführen)
   function dom(html) { return $('<div>').append($.parseHTML(String(html))); }
 
-  var cfg = $.extend({ reserve: 5000, merchantCap: 1000, deductStock: true }, load(KEY + '_cfg', {}));
+  var cfg = $.extend({ reserve: 5000, merchantCap: 1000, deductStock: true, targetReserve: true }, load(KEY + '_cfg', {}));
   function saveCfg() { save(KEY + '_cfg', cfg); }
 
   // ---------- Weltkonfiguration (Münzkosten) ----------
@@ -799,6 +799,7 @@
         warn.push('Die Reserve (' + fmt(cfg.reserve) + ') ist so groß wie ein ganzes Stück – die automatische Prägung würde sie mit verbrauchen. Reserve kleiner einstellen.');
       return { mode: 'sets', kind: si.kind, unit: u, n: si.n, have: have, stock: stock, inc: inc, cap: cap, sets: Math.ceil(sets * 100) / 100, sum: sum, need: need, warn: warn };
     }
+    var keep = cfg.targetReserve && st.items.some(function (it) { return it.bid; }), extra = zero();
     RES.forEach(function (r) {
       var stock = num(gd.village[r]);
       need[r] = Math.max(0, sum[r] - (cfg.deductStock ? stock : 0) - st.incoming[r]);
@@ -807,9 +808,15 @@
         warn.push(RES_DE[r] + ': Speicher (' + fmt(cap) + ') reicht nicht – auf ' + fmt(free) + ' gekürzt.');
         need[r] = free;
       }
+      // Gebäude: nach dem Bau soll im Zieldorf noch die Reserve liegen (nur so weit, wie der Speicher reicht)
+      if (keep) {
+        var want = Math.max(0, sum[r] + cfg.reserve - stock - st.incoming[r]);
+        extra[r] = Math.max(0, Math.min(want, free) - need[r]);
+        need[r] += extra[r];
+      }
       if (sum[r] > cap) warn.push(RES_DE[r] + ': Der Bedarf (' + fmt(sum[r]) + ') ist größer als dein Speicher.');
     });
-    return { mode: 'normal', sum: sum, need: need, warn: warn };
+    return { mode: 'normal', sum: sum, need: need, extra: extra, warn: warn };
   }
 
   function distribute(need, sources) {
@@ -1088,6 +1095,7 @@
         '<div class="ra-list" id="ra_list"></div>' +
         '<details><summary>Einstellungen</summary><div style="margin-top:6px">' +
           'Reserve je Rohstoff <span class="ra-muted">(Liefer- und Zieldorf)</span> <input id="ra_reserve" ' + inp + ' value="' + cfg.reserve + '"> &nbsp; ' +
+          '<label style="display:flex;align-items:center;gap:7px;margin:8px 0"><input type="checkbox" id="ra_tres"' + (cfg.targetReserve ? ' checked' : '') + '> Auch nach dem Bau eines Gebäudes Reserve im Zieldorf lassen</label>' +
           'Kapazität je Händler <input id="ra_mcap" ' + inp + ' value="' + cfg.merchantCap + '"></div></details>' +
       '</div>' +
 
@@ -1103,6 +1111,7 @@
     if (!st.locked) {
       var srcs = st.sources.filter(function (s) { return st.sel.indexOf(s.id) >= 0; });
       st.plan = hasNeed(n) && srcs.length ? makePlan(n, srcs) : null;
+      if (st.plan) st.plan.extra = n.extra;
     }
     st.mode = n.mode;
     var shown = n.mode === 'sets' && st.plan ? st.plan.got : n.need;
@@ -1132,6 +1141,7 @@
       '<span>Bedarf</span>' + RES.map(function (r) { return '<span>' + icon(r) + fmt(n.sum[r]) + '</span>'; }).join('') +
       '<label><input type="checkbox" id="ra_deduct"' + (cfg.deductStock ? ' checked' : '') + (st.locked ? ' disabled' : '') + '> − im Dorf</label>' +
         RES.map(function (r) { return '<span>' + icon(r) + fmt(gd.village[r]) + '</span>'; }).join('') +
+      (n.extra && total(n.extra) > 0 ? '<span>+ Reserve</span>' + RES.map(function (r) { return '<span>' + icon(r) + fmt(n.extra[r]) + '</span>'; }).join('') : '') +
       '<span>− eingehend' + (st.incomingAuto ? '' : ' <span class="ra-muted">(von Hand)</span>') + '</span>' +
         RES.map(function (r) { return '<span><input class="ra_inc" data-r="' + r + '" ' + inp + ' value="' + st.incoming[r] + '"></span>'; }).join('')
     );
@@ -1145,7 +1155,9 @@
         (st.plan.headLimited ? ' – mehr würde bei dieser Ankunftsreihenfolge den Speicher überlaufen lassen; nach dem nächsten Prägen erneut anfordern.'
           : ' – Dörfer mit mehr ' + nk.map(function (r) { return RES_DE[r]; }).join('/') + ' oder freien Händlern anhaken oder die Reserve senken.'));
     } else if (st.plan && total(st.plan.rest) > 0) {
-      warn.push('Nicht gedeckt: ' + RES.filter(function (r) { return st.plan.rest[r] > 0; }).map(function (r) { return fmt(st.plan.rest[r]) + ' ' + RES_DE[r]; }).join(', ') + ' – weitere Dörfer anhaken oder Reserve senken.');
+      // Fehlt nur an der Reserve im Zieldorf etwas, reicht es für den Bau trotzdem
+      if (RES.every(function (r) { return st.plan.rest[r] <= n.extra[r]; })) warn.push('Für den Bau reicht es, die Reserve im Zieldorf wird aber nicht ganz voll.');
+      else warn.push('Nicht gedeckt: ' + RES.filter(function (r) { return st.plan.rest[r] > 0; }).map(function (r) { return fmt(st.plan.rest[r]) + ' ' + RES_DE[r]; }).join(', ') + ' – weitere Dörfer anhaken oder Reserve senken.');
     }
     $('#ra_warn').html(warn.length ? '<div class="ra-warn">' + warn.map(esc).join('<br>') + '</div>' : '');
     renderList(st);
@@ -1219,6 +1231,13 @@
     );
   }
 
+  // Was für den Bau selbst noch fehlt (ohne die Reserve, die danach liegen bleiben soll)
+  function buildRest(st) {
+    var o = zero();
+    RES.forEach(function (r) { o[r] = Math.max(0, st.plan.rest[r] - ((st.plan.extra || {})[r] || 0)); });
+    return o;
+  }
+
   // Sentinel (falls installiert) macht aus den Anforderungen eines Plans ein To-do und erinnert, wenn alles da ist.
   // Hier passiert nur: Eintrag in den Browser-Speicher + Ereignis auf der Seite. Keine Anfrage an DS, nichts an fremde Server.
   function toSentinel(st, p) {
@@ -1237,7 +1256,7 @@
         uid: st.planId + ':' + p.id, plan: st.planId, world: gd.world, sent: Math.floor(t / 1000),
         target: { id: String(gd.village.id), name: gd.village.name, coord: gd.village.x + '|' + gd.village.y },
         source: { id: String(p.id), name: p.name }, res: p.res, travel: p.travel || 0, items: items,
-        missing: sets || !st.plan ? null : st.plan.rest
+        missing: sets || !st.plan ? null : buildRest(st)
       });
       save('sentinel_rohanf_q', q.slice(-100));
       document.dispatchEvent(new CustomEvent('sentinel:rohstoffe'));
@@ -1281,11 +1300,12 @@
     }));
     $d.on('click.ra', '.ra_rm', guard(function () { st.items.splice(num($(this).data('i')), 1); st.sel = autoSelect(st); update(st); }));
     $d.on('change.ra', '#ra_deduct', guard(function () { cfg.deductStock = this.checked; saveCfg(); st.sel = autoSelect(st); update(st); }));
+    $d.on('change.ra', '#ra_tres', guard(function () { cfg.targetReserve = this.checked; saveCfg(); st.sel = autoSelect(st); update(st); }));
     $d.on('change.ra', '.ra_inc', guard(function () { st.incoming[$(this).data('r')] = num(this.value); st.sel = autoSelect(st); update(st); }));
     $d.on('change.ra', '#ra_reserve, #ra_mcap', guard(function () {
       cfg.reserve = num($('#ra_reserve').val());
       cfg.merchantCap = Math.max(1, num($('#ra_mcap').val()) || 1000);
-      saveCfg(); update(st);
+      saveCfg(); st.sel = autoSelect(st); update(st);
     }));
     $d.on('change.ra', '.ra_src', guard(function () {
       var id = this.value;

@@ -238,7 +238,8 @@ Ein Klick öffnet das Anforderungsfenster:
    Rohstoffen und freien Händlern. „Automatisch“ hakt die schnellsten Dörfer mit freien Händlern an,
    bis der Bedarf gedeckt ist; von Hand änderbar.
 3. **Verteilung** – schnellste Dörfer zuerst, mit Reserve je Rohstoff und begrenzt durch die freien Händler.
-   Was nicht gedeckt werden kann, steht rot darunter. Unten steht, wann alles da ist.
+   Was nicht gedeckt werden kann, steht rot darunter. Nach dem Bau eines
+   Gebäudes bleibt die Reserve auch im Zieldorf liegen (abschaltbar unter „Einstellungen“). Unten steht, wann alles da ist.
 4. **Anfordern** – pro Lieferdorf ein Klick („Anfordern“ in der Zeile oder „Nächstes anfordern“).
    Nach der ersten Anforderung ist der Plan gesperrt, damit nichts doppelt angefordert wird.
 

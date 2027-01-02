@@ -1,5 +1,5 @@
 /*
- * Collector by Maltox (vormals „Rohstoffe anfordern“) – Rohstoffe aus eigenen Dörfern anfordern, Buttons im Hauptgebäude und Adelshof (Version 1.22)
+ * Collector by Maltox (vormals „Rohstoffe anfordern“) – Rohstoffe aus eigenen Dörfern anfordern, Buttons im Hauptgebäude und Adelshof (Version 1.23)
  * Wird vom Tampermonkey-Loader rohstoffeAnfordern.user.js geladen:
  *   https://cdn.jsdelivr.net/gh/Maltox-DS/ds-scripts@main/rohstoffeAnfordernButtons.js
  * Oder über die Schnellleiste (auch am Handy) – auf jeder Seite, öffnet dann ein Auswahlfenster:
@@ -541,8 +541,10 @@
   // =====================================================================
   // Daten laden
   // =====================================================================
+  // Immer der aktuelle Stand: Die App liefert sonst gern eine gemerkte Seite mit alten Beständen
+  function fresh(url) { return $.ajax({ url: url, type: 'GET', cache: false }); }
   function loadSources() {
-    return $.get(gd.link_base_pure + 'overview_villages&mode=prod&group=0&page=-1').then(function (html) {
+    return fresh(gd.link_base_pure + 'overview_villages&mode=prod&group=0&page=-1').then(function (html) {
       var out = [];
       var me = { x: num(gd.village.x), y: num(gd.village.y) };
       dom(html).find('#production_table tr').each(function () {
@@ -670,7 +672,7 @@
 
   // Seite Marktplatz → Anfordern: "Eingehende Rohstoffe" und Laufzeit je Dorf
   function loadCallPage() {
-    return $.get(gd.link_base_pure + 'market&mode=call').then(function (html) {
+    return fresh(gd.link_base_pure + 'market&mode=call').then(function (html) {
       var $d = dom(html), out = { inc: null, travel: {}, villages: [] };
       var $head = $d.find('th, td, h3, h4').filter(function () { return /Eingehende Rohstoffe/i.test($.trim($(this).text())) && $(this).children().length === 0; }).first();
       if ($head.length) {
@@ -985,9 +987,21 @@
     css();
     var st = { items: items.slice(), incoming: zero(), incomingAuto: false, sources: [], sel: [], plan: null, locked: false, busy: false, binfo: null };
     win('<div id="ra"><p class="ra-muted" style="padding:14px">Lade Dörfer, Laufzeiten und eingehende Rohstoffe …</p></div>');
+    $.when(loadStock(st), getBuildingInfo()).done(function (ok, binfo) {
+      st.binfo = binfo;
+      st.sel = autoSelect(st);
+      render(st);
+    }).fail(function () {
+      win('<div id="ra"><p class="ra-warn">Konnte die Produktionsübersicht nicht laden (Premium aktiv?).</p></div>');
+    });
+  }
+
+  // Bestände, Händler, Laufzeiten und Eingehendes frisch laden
+  function loadStock(st) {
     var srcP = loadSources().then(null, function () { return $.Deferred().resolve([]).promise(); });
-    $.when(srcP, loadCallPage(), getBuildingInfo(), getCoin()).done(function (sources, call, binfo, conf) {
+    return $.when(srcP, loadCallPage(), getCoin()).then(function (sources, call, conf) {
       var idMap = (sources && sources.idMap) || {};
+      st.noId = 0;
       if ((!sources || !sources.length) && call && call.villages && call.villages.length) {
         sources = call.villages.map(function (v) { if (!v.id && idMap[v.coord]) v.id = idMap[v.coord]; return v; });
         st.noId = sources.filter(function (v) { return !v.id; }).length;
@@ -995,7 +1009,6 @@
         st.srcFallback = true;
       }
       st.diag = call && call.diag;
-      st.binfo = binfo;
       var speed = (conf && conf.speed) || 1;
       st.sources = (sources || []).map(function (s) {
         var t = call && call.travel[s.coord];
@@ -1004,11 +1017,32 @@
         return s;
       }).sort(function (a, b) { return a.travel - b.travel; });
       if (call && call.inc) { st.incoming = call.inc; st.incomingAuto = true; }
-      st.sel = autoSelect(st);
-      render(st);
-    }).fail(function () {
-      win('<div id="ra"><p class="ra-warn">Konnte die Produktionsübersicht nicht laden (Premium aktiv?).</p></div>');
+      return !!(call && call.inc);
     });
+  }
+
+  // Das Spiel hat eine Anforderung abgelehnt: neu lesen, neu planen und sagen, was sich geändert hat. Nichts wird von selbst verschickt.
+  function replan(st, p) {
+    var before = st.sources, sent = st.plan.plan.filter(function (x) { return x.sent; });
+    st.note = 'Abgelehnt – Bestände werden neu gelesen …';
+    update(st);
+    loadStock(st).done(function (incRead) {
+      st.busy = false;
+      if (!st.sources.length) { st.sources = before; st.note = 'Abgelehnt – neue Bestände ließen sich nicht laden. Bitte Collector neu öffnen.'; update(st); return; }
+      // Schon Verschicktes zählt als eingehend (liest die Seite „Eingehend“ selbst, steckt es dort schon drin)
+      if (!incRead) sent.forEach(function (x) { RES.forEach(function (r) { st.incoming[r] = num(st.incoming[r]) + x.res[r]; }); });
+      var now = st.sources.filter(function (s) { return s.id === p.id; })[0];
+      var low = now ? RES.filter(function (r) { return now.res[r] < p.res[r]; }) : [];
+      var few = now && now.merchants < p.merchants;
+      st.note = p.name + ': ' + (!now ? 'Das Dorf ist nicht mehr in der Liste.'
+        : low.length ? 'Dort liegen inzwischen nur noch ' + low.map(function (r) { return fmt(now.res[r]) + ' ' + RES_DE[r] + ' (angefragt ' + fmt(p.res[r]) + ')'; }).join(', ') + '. Neu geplant.'
+        : few ? 'Dort sind nur noch ' + now.merchants + ' Händler frei (gebraucht ' + p.merchants + '). Neu geplant.'
+        : 'Laut Übersicht reicht der Bestand (' + RES.map(function (r) { return fmt(now.res[r]); }).join(' / ') + '), das Spiel hat trotzdem abgelehnt. Bitte Screenshot schicken.');
+      st.locked = false;
+      st.planId = null;            // neuer Plan, damit Sentinel eine zweite Lieferung aus demselben Dorf nicht für die erste hält
+      st.sel = autoSelect(st);
+      update(st);
+    }).fail(function () { st.busy = false; st.note = 'Abgelehnt – neue Bestände ließen sich nicht laden. Bitte Collector neu öffnen.'; update(st); });
   }
 
   function resLine(o, cls) {
@@ -1083,6 +1117,7 @@
         RES.map(function (r) { return '<span><input class="ra_inc" data-r="' + r + '" ' + inp + ' value="' + st.incoming[r] + '"></span>'; }).join('')
     );
     var warn = n.warn.slice();
+    if (st.note) warn.unshift(st.note);
     if (st.plan && n.mode === 'sets' && st.plan.restSets > 0) {
       var nk = st.plan.neck.length ? st.plan.neck : [];
       warn.push((total(st.plan.got) > 0 && st.plan.T % 1 > 0.001 ? 'Teillieferung: ' + nk.map(function (r) { return RES_DE[r]; }).join('/') + ' wird so weit aufgefüllt, wie es geht. ' : '') +
@@ -1156,11 +1191,12 @@
       function () {
         p.sent = true;
         st.busy = false;
+        st.note = '';
         msg('SuccessMessage', 'Angefordert aus ' + p.name + ': ' + fmt(p.res.wood) + ' / ' + fmt(p.res.stone) + ' / ' + fmt(p.res.iron));
         toSentinel(st, p);
         update(st);
       },
-      function () { st.busy = false; update(st); }
+      function () { replan(st, p); }
     );
   }
 

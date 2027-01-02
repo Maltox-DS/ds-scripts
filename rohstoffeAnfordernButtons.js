@@ -1176,7 +1176,7 @@
         return { label: it.bid ? it.label : 'freie Menge (' + it.label + ')' };
       });
       var sets = st.items.some(function (it) { return it.kind; });
-      var q = load('dieter_rohanf_q', []);
+      var q = load('sentinel_rohanf_q', []);
       if (!Array.isArray(q)) q = [];
       q.push({
         uid: st.planId + ':' + p.id, plan: st.planId, world: gd.world, sent: Math.floor(t / 1000),
@@ -1184,14 +1184,14 @@
         source: { id: String(p.id), name: p.name }, res: p.res, travel: p.travel || 0, items: items,
         missing: sets || !st.plan ? null : st.plan.rest
       });
-      save('dieter_rohanf_q', q.slice(-100));
-      document.dispatchEvent(new CustomEvent('dieter:rohstoffe'));
+      save('sentinel_rohanf_q', q.slice(-100));
+      document.dispatchEvent(new CustomEvent('sentinel:rohstoffe'));
       // Am Handy läuft Sentinel nicht ständig mit: dann seinen Schnellleisten-Eintrag kurz nachladen, der die Anforderung meldet
-      if (!w.__dieterLive) {
+      if (!w.__sentinelLive) {
         var qb = null; try { qb = localStorage.getItem('dsn_qb_url'); } catch (e) { qb = null; }
-        if (qb && /^https:\/\/[^\s'"]+\/q\/[\w-]+\.js$/.test(qb) && !w.__dieterRohLoading) {
-          w.__dieterRohLoading = true; w.__dieterRoh = true;
-          $.getScript(qb).always(function () { w.__dieterRohLoading = false; });
+        if (qb && /^https:\/\/[^\s'"]+\/q\/[\w-]+\.js$/.test(qb) && !w.__sentinelRohLoading) {
+          w.__sentinelRohLoading = true; w.__sentinelRoh = true;
+          $.getScript(qb).always(function () { w.__sentinelRohLoading = false; });
         }
       }
     } catch (e) { dbg('Sentinel:', e); }

@@ -560,7 +560,7 @@
             });
         });
         o.sent = now; lsSet('msReturns', o);
-        try { document.dispatchEvent(new CustomEvent('dieter:aktualisieren')); } catch (e) {}
+        try { document.dispatchEvent(new CustomEvent('sentinel:aktualisieren')); } catch (e) {}
         if (out.length) { sentQ.push({ world: game_data.world, returns: out }); lsSet('raider_sentq', sentQ); flushSent(); }
     }
     /* Meldung „abgeschickt“ an Sentinel: bleibt gemerkt, bis der Server sie bestätigt hat */

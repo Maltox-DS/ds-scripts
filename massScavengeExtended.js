@@ -1007,9 +1007,9 @@ var premiumBtnEnabled = false;
        in der App wird Sentinels Schnellleisten-Skript geladen, dessen Adresse Sentinel selbst im Browser hinterlegt hat. */
     function sentinelNachRaubzug() {
         try {
-            if (window.__hkDieterPc) { document.dispatchEvent(new CustomEvent('dieter:aktualisieren')); return; }
+            if (window.__sentinelPc) { document.dispatchEvent(new CustomEvent('sentinel:aktualisieren')); return; }
             var url = localStorage.getItem('dsn_qb_url');
-            if (url && /^https:\/\//.test(url)) { window.__dieterAuto = true; $.getScript(url); }
+            if (url && /^https:\/\//.test(url)) { window.__sentinelAuto = true; $.getScript(url); }
         } catch (e) { /* Sentinel ist optional */ }
     }
     /* Mindestens 200 ms zwischen zwei Sende-Anfragen (höchstens 5 pro Sekunde, wie im Original) */

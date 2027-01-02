@@ -604,6 +604,14 @@ window.Reaper.Main = (function (Library, Translation) {
   let curVillage = null;
   let farmBusy = false;
   let liveArrivals = {}; // [Maltox] tatsächliche Ankunftszeiten je Ziel (Sekunden)
+  let liveUnits = {}; // [Reaper] zuletzt vom Server gemeldete Truppen je Herkunftsdorf
+  const num = (x) => parseInt(String(x).replace(/\./g, '')) || 0;
+  // Reichen die Truppen laut letzter Serverantwort? Ohne (frische) Angabe: ja
+  const liveEnough = function (origin, units) {
+    const l = liveUnits[origin];
+    if (!l || Date.now() - l.ts > 300000) return true;
+    return Object.keys(units || {}).every((u) => !(u in l.units) || num(l.units[u]) >= units[u]);
+  };
   let sendErrors = 0; // [Maltox] Fehler beim Abschicken in Folge
 
   // [Reaper] Gemeinsame Einstellungen über Sentinel: wer Sentinel eingerichtet hat, holt beim Öffnen die
@@ -1256,6 +1264,12 @@ window.Reaper.Main = (function (Library, Translation) {
       .rp-list td.f{text-align:center;width:52px;}
       .rp-list td.d{color:var(--muted);white-space:nowrap;}
     </style>`;
+    const UNIT_DE = { spear: 'Speer', sword: 'Schwert', axe: 'Axt', archer: 'Bogen', heavy: 'Schwere Kav.', ram: 'Rammen', catapult: 'Katapulte', knight: 'Paladin', snob: 'AG' };
+    const cb = st.cBlock || { villages: 0 };
+    const cHint = cb.villages
+      ? `<div class="rp-skip" style="color:var(--gold-hi);">Vorlage C in ${cb.villages} ${cb.villages === 1 ? 'Dorf' : 'Dörfern'} gesperrt: Dort ginge auch ${cb.units.map((u) => UNIT_DE[u] || u).join(', ')} mit. ${
+          cb.known ? 'Häkchen bei diesen Einheiten im Farm-Assistenten entfernen.' : 'Die Häkchen für C konnte Reaper im Farm-Assistenten nicht lesen.'}</div>`
+      : '';
     let html = `<div class="reaperContent">${css}<h4><span class="rp-ic">⚔</span><b>Reaper</b><small>by Maltox</small></h4>
       <div class="rp-tiles">
         <div class="rp-tile go"><div class="k">Farms</div><b>${plan.counter}</b></div>
@@ -1264,6 +1278,7 @@ window.Reaper.Main = (function (Library, Translation) {
         <div class="rp-tile"><div class="k">Tragkraft</div><b>${fmt(st.carrySum || 0)}</b></div>
       </div>
       <div class="rp-skip">Nicht eingeplant: ${w.spacing || 0}× Abstand · ${w.troops || 0}× keine Truppen · ${w.range || 0}× außer Reichweite${w.bRunning ? ` · ${w.bRunning}× B unterwegs` : ''}</div>
+      ${cHint}
       <div id="ReaperProgressbar" class="progress-bar live-progress-bar progress-bar-alive"><div></div><span class="label" style="margin-top:0px;"></span></div>
       <div class="rp-list"><table>
         <tr><th>${t.table.origin}</th><th>${t.table.target}</th><th>Felder</th><th style="text-align:center;">${t.table.farm}</th></tr>`;
@@ -1274,7 +1289,7 @@ window.Reaper.Main = (function (Library, Translation) {
             <td><a href="${game_data.link_base_pure}info_village&id=${val.origin.id}">${val.origin.name}</a> <small>${val.origin.coord}</small></td>
             <td><a href="${game_data.link_base_pure}info_village&id=${val.target.id}">${val.target.coord}</a>${val.why ? ` <small>· ${val.why}</small>` : ''}</td>
             <td class="d">${val.fields.toFixed(1)}</td>
-            <td class="f"><a href="#" data-origin="${val.origin.id}" data-target="${val.target.id}" data-template="${val.template.id}" data-coord="${val.target.coord}" data-travel="${val.travel || 0}" data-gap="${val.gap || 0}" data-lossb="${val.lossB ? 1 : 0}" data-report="${val.template.report || ''}" class="reaper_icon farm_icon farm_icon_${val.template.name}" style="margin:auto;"></a></td>
+            <td class="f"><a href="#" data-origin="${val.origin.id}" data-target="${val.target.id}" data-template="${val.template.id}" data-coord="${val.target.coord}" data-travel="${val.travel || 0}" data-gap="${val.gap || 0}" data-lossb="${val.lossB ? 1 : 0}" data-report="${val.template.report || ''}" data-units='${JSON.stringify(val.template.units || {})}' class="reaper_icon farm_icon farm_icon_${val.template.name}" style="margin:auto;"></a></td>
           </tr>`;
       });
     } else {
@@ -1328,7 +1343,7 @@ window.Reaper.Main = (function (Library, Translation) {
                   .replace('@2x.webp', '')
                   .replace('.webp', '')
                   .replace('.png', '');
-                const value = parseInt(span.text()) || 0;
+                const value = parseInt(span.text().replace(/\.(?=\d{3})/g, '')) || 0;
                 const unitIndex =
                   game_data.units.indexOf(unitType);
                 if (unitIndex !== -1) {
@@ -1528,6 +1543,22 @@ window.Reaper.Main = (function (Library, Translation) {
               ),
             });
           });
+      }
+
+      // [Reaper] Für C angehakte Einheiten (Häkchen neben den Einheiten-Bildern im Farm-Assistenten)
+      if (!data.farms.cUnits) {
+        let seen = {};
+        $html.find('input[type="checkbox"]').each((i, el) => {
+          let $box = $(el).parent();
+          for (let k = 0; k < 3 && $box.length; k++, $box = $box.parent()) {
+            let $img = $box.find('img[src*="unit_"]');
+            if (!$img.length) continue;
+            let m = $img.length === 1 && ($img.attr('src') || '').match(/unit_([a-z]+)/);
+            if (m && game_data.units.includes(m[1])) seen[m[1]] = $(el).is(':checked');
+            break;
+          }
+        });
+        if (Object.keys(seen).length >= 3) data.farms.cUnits = seen;
       }
 
       $html
@@ -1743,6 +1774,7 @@ window.Reaper.Main = (function (Library, Translation) {
       .then(() => {
         // [Maltox] Echte laufende Angriffe merken (vor dem Planen), für die Prüfung beim Klick
         liveArrivals = {};
+        liveUnits = {};
         for (let c in data.commands) liveArrivals[c] = data.commands[c].slice();
       })
       .then(filterFarms)
@@ -1911,25 +1943,53 @@ window.Reaper.Main = (function (Library, Translation) {
     const why = { range: 0, troops: 0, spacing: 0, bRunning: 0 };
 
     const speeds = lib.getUnitSpeeds() || {};
-    const cTemplate = (f) => ({
-      id: null,
-      report: f.c.report,
-      unitMap: f.c.units,
-      units: null,
-      speed: Math.max(...Object.keys(f.c.units).map((u) => speeds[u] || 0)),
-    });
+    // [Reaper] Welche Truppen C schickt, entscheidet der Server aus dem HERKUNFTSDORF: er nimmt jede Einheit,
+    // die für C angehakt ist und dort steht. data-units-forecast gilt nur für das gerade geöffnete Dorf.
+    // Deshalb C nur aus Dörfern, in denen außer leichter Reiterei (und Spähern) nichts mitgehen kann.
+    const C_OK = ['light', 'marcher'];
+    const cTicked = data.farms.cUnits || null;
+    const cMay = (u) => !cTicked || cTicked[u] !== false;
+    const cBlock = { villages: new Set(), units: new Set() };
+    const cNeed = (f) =>
+      f.res > 0 ? f.res : Object.keys(f.c.units).reduce((n, u) => n + (carry[u] || 0) * f.c.units[u], 0);
+    const cTemplate = (f, o) => {
+      const have = o.v.unitMap || {};
+      const bad = Object.keys(have).filter((u) => have[u] > 0 && u !== 'spy' && !C_OK.includes(u) && (carry[u] || 0) > 0 && cMay(u));
+      if (bad.length) {
+        cBlock.villages.add(o.coord);
+        bad.forEach((u) => cBlock.units.add(u));
+        return null;
+      }
+      let need = cNeed(f);
+      const m = {};
+      C_OK.forEach((u) => {
+        if (need <= 0 || !(carry[u] > 0) || !(have[u] > 0) || !cMay(u)) return;
+        const n = Math.min(have[u], Math.ceil(need / carry[u]));
+        m[u] = n;
+        need -= n * carry[u];
+      });
+      if (need > 0 || !Object.keys(m).length) return null;
+      if (have.spy > 0 && cMay('spy')) m.spy = 1;
+      return { id: null, report: f.c.report, unitMap: m, units: null, speed: Math.max(...Object.keys(m).map((u) => speeds[u] || 0)) };
+    };
+    // Gespähte Beute wird schon von laufenden Angriffen geholt? Dann lohnt C auf denselben Bericht nicht noch einmal
+    const lootTaken = (fm) =>
+      (data.commandUnits[fm.coord] || []).reduce(
+        (n, u) => n + Object.keys(u || {}).reduce((k, x) => k + (carry[x] || 0) * u[x], 0), 0) >= cNeed(fm.f);
     const tryPlan = (fm) => {
-      const tpl = fm.tpl === 'c' ? cTemplate(fm.f) : data.farms.templates[fm.tpl];
-      if (!tpl) return 'troops';
+      const isC = fm.tpl === 'c';
+      const fixed = isC ? null : data.farms.templates[fm.tpl];
+      if (!isC && !fixed) return 'troops';
       const cands = vill
         .map((o) => ({ o, d: lib.getDistance(o.coord, fm.coord) }))
         .filter((x) => findZone(x.d))
         .sort((a, b) => a.d - b.d);
       if (!cands.length) return 'range';
       if (!data.commands[fm.coord]) data.commands[fm.coord] = [];
-      if (fm.lossB && bRunning(fm.coord, tpl.unitMap || {})) return 'bRunning';
+      if (fm.lossB && bRunning(fm.coord, fixed.unitMap || {})) return 'bRunning';
       let sawTroops = false;
       for (const { o, d } of cands) {
+        const tpl = isC ? cTemplate(fm.f, o) : fixed;
         if (!enough(o.v, tpl)) continue;
         sawTroops = true;
         const zone = findZone(d);
@@ -1953,7 +2013,7 @@ window.Reaper.Main = (function (Library, Translation) {
           origin: { coord: o.coord, name: o.v.name, id: o.v.id },
           target: { coord: fm.coord, id: fm.f.id },
           fields: d,
-          template: { name: fm.tpl, id: tpl.id, report: tpl.report || null },
+          template: { name: fm.tpl, id: tpl.id, report: tpl.report || null, units: Object.assign({}, tpl.unitMap || {}) },
           travel,
           gap,
           lossB: fm.lossB,
@@ -1970,12 +2030,16 @@ window.Reaper.Main = (function (Library, Translation) {
     for (let round = 0; round < 6 && active.length; round++) {
       const next = [];
       active.forEach((fm) => {
-        let r = tryPlan(fm);
-        // C ging nicht (Truppen fehlen) -> mit der Vorlage, die es ohne C geworden wäre
-        if (r === 'troops' && fm.tpl === 'c' && fm.fallback) {
+        const noC = () => {
           fm.tpl = fm.fallback.tpl;
           fm.why = fm.fallback.why;
           fm.fallback = null;
+        };
+        if (fm.tpl === 'c' && fm.fallback && lootTaken(fm)) noC();
+        let r = tryPlan(fm);
+        // C ging nicht (Truppen fehlen) -> mit der Vorlage, die es ohne C geworden wäre
+        if (r === 'troops' && fm.tpl === 'c' && fm.fallback) {
+          noC();
           r = tryPlan(fm);
         }
         // B war nur wegen (viel/voller) Beute gedacht und kein Dorf kann B stellen -> dann eben A
@@ -1984,6 +2048,8 @@ window.Reaper.Main = (function (Library, Translation) {
           fm.why = '';
           r = tryPlan(fm);
         }
+        // C höchstens einmal je Bericht: die gespähte Beute ist danach weg
+        if (r === true && fm.tpl === 'c' && fm.fallback) noC();
         if (r === true) next.push(fm);
         else if (round === 0) why[r] = (why[r] || 0) + 1;
       });
@@ -1999,6 +2065,7 @@ window.Reaper.Main = (function (Library, Translation) {
         farms: farms.length, targets, carrySum, why,
         bCount: list.filter((x) => x.template.name === 'b').length,
         cCount: list.filter((x) => x.template.name === 'c').length,
+        cBlock: { villages: cBlock.villages.size, units: [...cBlock.units], known: !!cTicked },
       },
     };
   };
@@ -2088,6 +2155,14 @@ window.Reaper.Main = (function (Library, Translation) {
         return;
       }
     }
+    if (!farmBusy && !liveEnough($this.data('origin'), $this.data('units'))) {
+      let $pbT = $('#ReaperProgressbar');
+      $pbT.data('current', $pbT.data('current') + 1);
+      UI.updateProgressBar($pbT, $pbT.data('current'), $pbT.data('max'));
+      $this.closest('.farmRow').remove();
+      UI.InfoMessage('Übersprungen: ' + coord + ' – im Herkunftsdorf sind nicht mehr genug Truppen', 1500);
+      return;
+    }
     let n = Timing.getElapsedTimeSinceLoad();
     if (
       !farmBusy &&
@@ -2117,6 +2192,8 @@ window.Reaper.Main = (function (Library, Translation) {
           },
         function (r) {
           sendErrors = 0;
+          if (r && r.current_units && typeof r.current_units === 'object')
+            liveUnits[$this.data('origin')] = { ts: Date.now(), units: r.current_units };
           // [Maltox] Tatsächliche Ankunft merken
           if (coord) {
             if (!liveArrivals[coord]) liveArrivals[coord] = [];
@@ -2136,8 +2213,9 @@ window.Reaper.Main = (function (Library, Translation) {
         function (r) {
           // [Maltox] Unklare Antwort (z. B. Bot-Rätsel nur in der Serverantwort) oder
           // mehrere Fehler hintereinander: anhalten, Zeile bleibt stehen
-          sendErrors++;
           let msg = typeof r === 'string' ? r.trim() : '';
+          // Klare Meldung „zu wenig Truppen/Einheiten“ ist kein Grund zum Anhalten
+          if (!/einheiten|truppen/i.test(msg)) sendErrors++;
           if (!msg || sendErrors >= 3 || window.Reaper.botNow()) {
             farmBusy = false;
             window.Reaper.botStop = true;

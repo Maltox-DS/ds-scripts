@@ -6,6 +6,8 @@
 ScriptAPI.register('Reaper', true, 'Warre', 'nl.tribalwars@coma.innogames.de');
 
 window.Reaper = {};
+// Logo; lädt es nicht, erscheinen die Schwerter
+window.Reaper.logo = `<span class="rp-ic"><img src="https://maltox-ds.github.io/ds-scripts/reaper-logo.png" alt="" onerror="this.parentNode.classList.add('rp-noimg');this.replaceWith('⚔')"></span>`;
 
 /* [Maltox] Gemeinsame Bot-Schutz-Erkennung (gleicher Block in Reaper, FarmGod, Ranger, Raubzug).
    Am PC zeigt das Spiel „Bot-Schutz“ in der Questleiste (#botprotection_quest) und nimmt es nach dem Lösen
@@ -1181,7 +1183,8 @@ window.Reaper.Main = (function (Library, Translation) {
           .fgx .rp-brand{display:flex;align-items:center;gap:10px;padding:0 2px 4px;}
           .fgx .rp-brand h1{margin:0;font:700 22px/1.1 Cinzel,"Times New Roman",serif;letter-spacing:.06em;
             background:linear-gradient(180deg,var(--gold-hi),var(--gold) 55%,var(--bronze));-webkit-background-clip:text;background-clip:text;color:transparent;}
-          .fgx .rp-brand .rp-ic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-size:19px;color:var(--gold-hi);flex:none;
+          .fgx .rp-brand .rp-ic{flex:none;line-height:0;} .fgx .rp-brand .rp-ic img{width:46px;height:46px;display:block;border:0;margin:0;max-width:none;filter:drop-shadow(0 0 8px rgba(217,164,65,.35));}
+          .fgx .rp-brand .rp-ic.rp-noimg{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-size:19px;color:var(--gold-hi);flex:none;
             border:1px solid var(--line-2);background:radial-gradient(circle at 35% 30%,rgba(217,164,65,.3),rgba(73,50,31,.35) 70%);}
           .fgx .rp-stamp{margin-left:auto;font-size:12.5px;color:var(--muted);text-align:right;line-height:1.35;}
           .fgx .rp-live{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-right:6px;vertical-align:middle;box-shadow:0 0 8px var(--ok);}
@@ -1263,7 +1266,7 @@ window.Reaper.Main = (function (Library, Translation) {
         </style>
         <div class="fgx">
           <div class="rp-brand">
-            <span class="rp-ic">⚔</span><h1>Reaper</h1>
+            ${window.Reaper.logo}<h1>Reaper</h1>
             <div class="rp-stamp">${settingsSync.stamp ? `<span class="rp-live${settingsSync.ok ? '' : /lokal/.test(settingsSync.stamp) && !/keine Verbindung/.test(settingsSync.stamp) ? ' warn' : ' off'}"></span>${settingsSync.stamp}<br>` : ''}by Maltox</div>
           </div>
           <div class="optionsContent">
@@ -1328,7 +1331,8 @@ window.Reaper.Main = (function (Library, Translation) {
         box-shadow:0 0 0 1px rgba(217,164,65,.32),0 16px 40px -18px rgba(0,0,0,.8);
         font:14px/1.4 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;}
       .reaperContent h4{margin:0 0 12px;display:flex;align-items:center;gap:10px;background:none;border:0;padding:0;}
-      .reaperContent h4 .rp-ic{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;font-size:17px;color:var(--gold-hi);
+      .reaperContent h4 .rp-ic{flex:none;line-height:0;} .reaperContent h4 .rp-ic img{width:40px;height:40px;display:block;border:0;margin:0;max-width:none;filter:drop-shadow(0 0 8px rgba(217,164,65,.35));}
+          .reaperContent h4 .rp-ic.rp-noimg{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;font-size:17px;color:var(--gold-hi);
         border:1px solid var(--line-2);background:radial-gradient(circle at 35% 30%,rgba(217,164,65,.3),rgba(73,50,31,.35) 70%);}
       .reaperContent h4 b{font:700 21px/1.1 Cinzel,"Times New Roman",serif;letter-spacing:.06em;
         background:linear-gradient(180deg,var(--gold-hi),var(--gold) 55%,var(--bronze));-webkit-background-clip:text;background-clip:text;color:transparent;}
@@ -1363,7 +1367,7 @@ window.Reaper.Main = (function (Library, Translation) {
       ? `<div class="rp-skip" style="color:var(--gold-hi);">Vorlage C in ${cb.villages} ${cb.villages === 1 ? 'Dorf' : 'Dörfern'} gesperrt: Dort ginge auch ${cb.units.map((u) => UNIT_DE[u] || u).join(', ')} mit. ${
           cb.known ? 'Häkchen bei diesen Einheiten im Farm-Assistenten entfernen.' : 'Die Häkchen für C konnte Reaper im Farm-Assistenten nicht lesen.'}</div>`
       : '';
-    let html = `<div class="reaperContent">${css}<h4><span class="rp-ic">⚔</span><b>Reaper</b><small>by Maltox</small></h4>
+    let html = `<div class="reaperContent">${css}<h4>${window.Reaper.logo}<b>Reaper</b><small>by Maltox</small></h4>
       <div class="rp-tiles">
         <div class="rp-tile go"><div class="k">Farms</div><b>${plan.counter}</b></div>
         <div class="rp-tile"><div class="k">Dörfer</div><b>${st.targets || 0}</b></div>

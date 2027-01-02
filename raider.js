@@ -12,7 +12,7 @@
  */
 (function () {
     'use strict';
-    var VERSION = '1.3.0';
+    var VERSION = '1.3.1';
     if (window.__raider && window.__raider.open) { window.__raider.open(); return; }
     if (typeof game_data === 'undefined' || typeof $ === 'undefined') { alert('Raider bitte im Spiel starten.'); return; }
 
@@ -712,11 +712,12 @@
     function oldProfiles() { var p = lsGet('msProfiles', null); return p && p.list && Object.keys(p.list).length ? p : null; }
     function migrateHtml() {
         if (!online || lsGet('raider_migrated', false) || !oldProfiles()) return '';
-        return '<div class="rd-ed" style="justify-content:space-between"><span>Profile aus dem alten Raubzug-Skript gefunden (' + Object.keys(oldProfiles().rd-list).length + ').</span>' +
+        return '<div class="rd-ed" style="justify-content:space-between"><span>Profile aus dem alten Raubzug-Skript gefunden (' + Object.keys(oldProfiles().list).length + ').</span>' +
             '<span><button class="btn g" id="rd-mig">Übernehmen</button> <button class="btn g" id="rd-mig-no">Nein</button></span></div>';
     }
     function migrate() {
         var old = oldProfiles(); if (!old) return;
+        if (!groups) return loadGroups().then(migrate);   /* Gruppennamen und die Gruppe „alle“ müssen bekannt sein */
         var ops = [], order = cfg.porder.slice(), first = true;
         Object.keys(old.list).forEach(function (name, i) {
             var s = old.list[name].settings || {}, j = function (k, d) { try { return JSON.parse(s[k]); } catch (e) { return d; } };

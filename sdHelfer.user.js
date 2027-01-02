@@ -1,7 +1,8 @@
 // ==UserScript==
 // @name         SD-Helfer by Maltox
 // @namespace    https://github.com/Maltox-DS/ds-scripts
-// @version      2.0.0
+// @version      2.0.1
+// @icon         https://raw.githubusercontent.com/Maltox-DS/ds-scripts/main/warden-logo.png
 // @description  Stammesdeff aus dem Forum: Pakete anteilig verteilen, Massen-Unterstützungen öffnen und Truppen vorauswählen. Lädt sich selbst immer im neuesten Stand.
 // @author       Maltox
 // @match        https://*.die-staemme.de/game.php*

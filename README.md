@@ -72,6 +72,8 @@ javascript:$.getScript('https://maltox-ds.github.io/ds-scripts/barbFinderExtende
 
 ## Warden by Maltox
 
+<img src="warden-logo.png" width="96" alt="Warden">
+
 *(früher „SD-Helfer“ – die Dateien heißen weiter `sdHelfer.js` / `sdHelfer.user.js`, damit bestehende Installationen und Schnellleisten-Links weiterlaufen.)*
 
 Stammesdeff aus dem Stammesforum verschicken (SD-Thread mit Tabelle „ID · Dorf · Spieler · offen“, z. B. von MoleBot).
@@ -199,6 +201,8 @@ Wie bei Collector ist das nur ein Loader; der Code steht in `raubzugLeiste.js`.
 - In einem neuen Browser steht zuerst „noch unbekannt“ – einmal ↻ prüfen.
 
 ## Collector by Maltox
+
+<img src="collector-logo.png" width="96" alt="Collector">
 
 (vormals „Rohstoffe anfordern“ – Dateinamen und Schnellleisten-Eintrag bleiben gleich.)
 

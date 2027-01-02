@@ -1736,13 +1736,13 @@ window.Reaper.Main = (function (Library, Translation) {
             for (let c in data.commands) data.commands[c].forEach((t) => { if (t > lastArr) lastArr = t; });
             const own = ownSent();
             let n = 0;
-            own.forEach(([coord, t]) => {
+            own.forEach(([coord, t, units]) => {
               if (t <= lastArr) return;
               if (!data.commands.hasOwnProperty(coord)) data.commands[coord] = [];
               data.commands[coord].push(t);
               if (data.commandUnitsParsed) {
                 if (!data.commandUnits.hasOwnProperty(coord)) data.commandUnits[coord] = [];
-                data.commandUnits[coord].push({});
+                data.commandUnits[coord].push(units || {});
               }
               n++;
             });
@@ -2080,10 +2080,10 @@ window.Reaper.Main = (function (Library, Translation) {
       return [];
     }
   }
-  function rememberSent(coord, arrival) {
+  function rememberSent(coord, arrival, units) {
     try {
       const list = ownSent();
-      list.push([coord, arrival]);
+      list.push(units ? [coord, arrival, units] : [coord, arrival]);
       localStorage.setItem(OWN_KEY, JSON.stringify(list.slice(-6000)));
     } catch (e) {}
   }
@@ -2105,7 +2105,7 @@ window.Reaper.Main = (function (Library, Translation) {
     clearTimeout(sentTimer);
     const url = sentUrl();
     if (!url || !sentQueue.length || typeof fetch !== 'function') return;
-    const batch = sentQueue.splice(0, 1000);     // keepalive erlaubt nur kleine Pakete
+    const batch = sentQueue.splice(0, 400);      // keepalive erlaubt nur kleine Pakete (64 KB)
     if (sentQueue.length) sentTimer = setTimeout(flushSent, 1000);
     // text/plain: ohne Vorab-Anfrage (CORS), keepalive: kommt auch an, wenn die Seite gerade wechselt
     fetch(url, {
@@ -2123,10 +2123,12 @@ window.Reaper.Main = (function (Library, Translation) {
         sentTimer = setTimeout(flushSent, 15000);
       });
   };
-  const reportSent = function (coord, arrival) {
-    rememberSent(coord, arrival);
+  // Eintrag: [Ziel, Ankunft, Truppen, Herkunftsdorf-ID] – ein älteres Sentinel liest nur die ersten beiden
+  const reportSent = function (coord, arrival, units, origin) {
+    if (!units || typeof units !== 'object' || !Object.keys(units).length) units = null;
+    rememberSent(coord, arrival, units);
     if (!sentUrl()) return;
-    sentQueue.push([coord, arrival]);
+    sentQueue.push(units ? [coord, arrival, units, parseInt(origin) || 0] : [coord, arrival]);
     clearTimeout(sentTimer);
     sentTimer = setTimeout(flushSent, sentQueue.length >= 50 ? 0 : 3000);
   };
@@ -2198,7 +2200,7 @@ window.Reaper.Main = (function (Library, Translation) {
           if (coord) {
             if (!liveArrivals[coord]) liveArrivals[coord] = [];
             liveArrivals[coord].push(arriveNow);
-            reportSent(coord, arriveNow);
+            reportSent(coord, arriveNow, $this.data('units'), $this.data('origin'));
           }
           UI.SuccessMessage(r.success);
           $pb.data('current', $pb.data('current') + 1);

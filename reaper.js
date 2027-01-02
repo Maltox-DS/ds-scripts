@@ -682,10 +682,22 @@ window.Reaper.Main = (function (Library, Translation) {
           try { cur = JSON.parse(localStorage.getItem('reaper_options')) || {}; } catch (e) {}
           // Ältere gespeicherte Form (ohne Bereichsliste): dann aus deren Feldern neu bilden
           if (!Array.isArray(j.settings.zones)) delete cur.zones;
+          let partial = false;
+          if (Array.isArray(j.settings.zones)) {
+            const mine = Array.isArray(cur.zones) ? cur.zones : [];
+            j.settings.zones.forEach((z) => {
+              if (!z || typeof z.c === 'boolean') return;
+              const m = mine.find((x) => x.min === z.min && x.max === z.max && typeof x.c === 'boolean');
+              if (!m) return;
+              partial = true;
+              Object.assign(z, { c: m.c, b: m.b, yellow: m.yellow, red: m.red });
+            });
+          }
           localStorage.setItem('reaper_options', JSON.stringify(Object.assign(cur, j.settings)));
           this.ok = true;
           const when = j.ts ? new Date(j.ts * 1000).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
           this.stamp = 'live' + (j.by || when ? ' · zuletzt ' + (j.by ? $('<div>').text(j.by).html() + ' ' : '') + when : '');
+          if (partial) this.stamp += '<br>Vorlagen je Bereich: nur auf diesem Gerät';
           this.status = 'Einstellungen von Sentinel' + (j.by || when ? ' · zuletzt geändert' + (j.by ? ' von ' + $('<div>').text(j.by).html() : '') + (when ? ' am ' + when : '') : '');
         } else {
           this.ok = true;
@@ -742,17 +754,21 @@ window.Reaper.Main = (function (Library, Translation) {
                   let $z = $(el);
                   let g = (c) => parseFloat(String($z.find(c).val()).replace(',', '.'));
                   let full = g('.zFull');
-                  return { min: keep(g('.zMin'), 0), max: g('.zMax'), time: keep(g('.zTime'), 0), timeFull: isNaN(full) ? null : full };
+                  return { min: keep(g('.zMin'), 0), max: g('.zMax'), time: keep(g('.zTime'), 0), timeFull: isNaN(full) ? null : full,
+                    c: $z.find('.zC').prop('checked') || false, b: $z.find('.zB').prop('checked') || false,
+                    yellow: $z.find('.zYellow').val(), red: $z.find('.zRed').val() };
                 })
                 .get()
                 .filter((z) => !isNaN(z.max) && z.max > z.min)
                 .sort((a, b) => a.min - b.min);
-              let optionLossesYellowB = $('.optionLossesYellowB').prop('checked') || false;
-              let optionLossesRedB = $('.optionLossesRedB').prop('checked') || false;
-              let optionLosses = $('.optionLosses').prop('checked') || false;
-              let optionMaxloot = $('.optionMaxloot').prop('checked');
+              // Gemeinsame Felder nur noch als Rückfall für Geräte, die die Angaben je Bereich nicht bekommen:
+              // an nur, wenn es in ALLEN Bereichen an ist
+              let optionLossesYellowB = zones.every((z) => z.yellow === 'b');
+              let optionLossesRedB = zones.every((z) => z.red === 'b');
+              let optionLosses = zones.every((z) => z.yellow !== 'skip');
+              let optionMaxloot = zones.every((z) => z.b);
               let optionBigLoot = false; // [Maltox] entfernt: Späherdaten nutzt Vorlage C genauer
-              let optionUseC = $('.optionUseC').prop('checked') || false;
+              let optionUseC = zones.every((z) => z.c);
               let optionNewbarbs = $('.optionNewbarbs').prop('checked') || false;
 
               if (!zones.length) {
@@ -782,13 +798,12 @@ window.Reaper.Main = (function (Library, Translation) {
               getData(
                 optionGroup,
                 optionNewbarbs,
-                { yellow: optionLosses || optionLossesYellowB, red: optionLossesRedB }
+                { yellow: zones.some((z) => z.yellow !== 'skip'), red: zones.some((z) => z.red !== 'skip') }
               ).then((data) => {
                 Dialog.close();
 
                 let plan = createPlanning(
                   zones,
-                  { maxloot: optionMaxloot, yellowB: optionLossesYellowB, redB: optionLossesRedB, bigLoot: optionBigLoot, useC: optionUseC },
                   data
                 );
                 $('.reaperContent').remove();
@@ -847,7 +862,12 @@ window.Reaper.Main = (function (Library, Translation) {
     $root.on('click', '.rp-add', () => {
       let $last = $root.find('.rp-zone').last();
       let from = parseFloat(String($last.find('.zMax').val()).replace(',', '.'));
-      let $row = $(window.Reaper._zoneRow({ min: isNaN(from) ? 0 : from, max: '', time: '', timeFull: '' }));
+      let $row = $(window.Reaper._zoneRow({
+        min: isNaN(from) ? 0 : from, max: '', time: '', timeFull: '',
+        // Vorlagen wie im vorigen Bereich
+        c: $last.find('.zC').prop('checked'), b: $last.find('.zB').prop('checked'),
+        yellow: $last.find('.zYellow').val(), red: $last.find('.zRed').val(),
+      }));
       $root.find('.rp-zones').append($row);
       renumber();
       $row.find('.zMax').trigger('focus');
@@ -856,14 +876,8 @@ window.Reaper.Main = (function (Library, Translation) {
       if ($root.find('.rp-zone').length > 1) $(this).closest('.rp-zone').remove();
       renumber();
     });
-    // „Gelbe sonst normal farmen“ ist egal, wenn Gelb ohnehin mit B läuft
-    let syncLoss = () => {
-      let y = $root.find('.optionLossesYellowB').prop('checked');
-      $root.find('.optionLosses').prop('disabled', y).closest('.wd-chip').toggleClass('off', !!y);
-    };
     $root.on('change', '.wd-chip input', function () {
       $(this).closest('.wd-chip').toggleClass('on', this.checked);
-      syncLoss();
       sums();
     });
 
@@ -873,17 +887,11 @@ window.Reaper.Main = (function (Library, Translation) {
     let sums = () => {
       let zones = $root.find('.rp-zone').map((i, el) => {
         let v = (c) => String($(el).find(c).val() ?? '').trim();
-        return v('.zMax') === '' ? null : `${v('.zMin') || 0}–${v('.zMax')}`;
+        return v('.zMax') === '' ? null : `${v('.zMin') || 0}–${v('.zMax')}${$(el).find('.zC').prop('checked') ? ' mit C' : ''}`;
       }).get();
-      let on = (sec) => $root.find(`section[data-sec="${sec}"] .wd-chip.on`).length;
       let t = {
         general: $root.find('.optionGroup option:selected').text(),
-        zones: zones.length ? zones.join(' · ') + ' Felder' : 'keine',
-        tpl: on('tpl') + ' aktiv',
-        loss: [
-          $root.find('.optionLossesYellowB').prop('checked') ? 'Gelb B' : $root.find('.optionLosses').prop('checked') ? 'Gelb normal' : '',
-          $root.find('.optionLossesRedB').prop('checked') ? 'Rot B' : '',
-        ].filter(Boolean).join(' · ') || 'auslassen',
+        zones: zones.length ? zones.join(' · ') : 'keine',
       };
       $root.find('section[data-sec]').each((i, el) => $(el).find('.rp-sum').text(t[$(el).data('sec')] || ''));
     };
@@ -897,7 +905,6 @@ window.Reaper.Main = (function (Library, Translation) {
     $root.on('click', '.rp-add, .rp-x', () => setTimeout(sums, 0));
 
     renumber();
-    syncLoss();
     sums();
   };
 
@@ -948,11 +955,18 @@ window.Reaper.Main = (function (Library, Translation) {
       o.zones = z.length ? z : [{ min: 0, max: 25, time: 10, timeFull: null }];
     }
     o.zones = o.zones
-      .map((z) => ({ min: n(z.min) || 0, max: n(z.max), time: n(z.time) ?? 0, timeFull: n(z.timeFull) }))
+      .map((z) => Object.assign({}, z, { min: n(z.min) || 0, max: n(z.max), time: n(z.time) ?? 0, timeFull: n(z.timeFull) }))
       .filter((z) => z.max !== null && z.max > z.min)
       .sort((a, b) => a.min - b.min);
     if (o.optionLossesYellowB === undefined) o.optionLossesYellowB = !!o.optionLossesB;
     if (o.optionLossesRedB === undefined) o.optionLossesRedB = !!o.optionLossesB;
+    // [Reaper] Vorlagen und Verluste je Bereich; fehlt die Angabe, gilt die frühere gemeinsame Einstellung
+    o.zones.forEach((z) => {
+      if (typeof z.c !== 'boolean') z.c = !!o.optionUseC;
+      if (typeof z.b !== 'boolean') z.b = !!o.optionMaxloot;
+      if (!['skip', 'normal', 'b'].includes(z.yellow)) z.yellow = o.optionLossesYellowB ? 'b' : o.optionLosses ? 'normal' : 'skip';
+      if (!['skip', 'b'].includes(z.red)) z.red = o.optionLossesRedB ? 'b' : 'skip';
+    });
     ['optionMin1','optionDistance','optionTime','optionMin2','optionDistance2','optionTime2','optionTimeFull1','optionTimeFull2','optionLossesB']
       .forEach((k) => delete o[k]);
     return o;
@@ -1037,6 +1051,8 @@ window.Reaper.Main = (function (Library, Translation) {
           </label>`;
         let num = (cls, val, ph = '') =>
           `<input type="text" inputmode="decimal" autocomplete="off" class="rp-n ${cls}" value="${val ?? ''}" placeholder="${ph}">`;
+        let pick = (cls, val, list) =>
+          `<select class="${cls}">${list.map(([v, l]) => `<option value="${v}"${v === val ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
         let zoneRow = (z) => `
           <div class="rp-card rp-zone">
             <div class="rp-row">
@@ -1048,6 +1064,15 @@ window.Reaper.Main = (function (Library, Translation) {
             <div class="rp-zg">
               <label><span class="rp-lbl">Abstand</span><span class="rp-row">${num('zTime', z.time ?? '', '0')}<span class="rp-muted">min</span></span></label>
               <label><span class="rp-lbl">bei voller Beute</span><span class="rp-row">${num('zFull', z.timeFull ?? '', '–')}<span class="rp-muted">min</span></span></label>
+            </div>
+            <span class="rp-lbl">Vorlagen</span>
+            <div class="wd-chips rp-small">
+              ${opt('zC', z.c, 'C nach Späherbericht')}
+              ${opt('zB', z.b, 'B bei voller Beute')}
+            </div>
+            <div class="rp-zg rp-zl">
+              <label><span class="rp-lbl"><i class="rp-cdot rp-cdot-yellow"></i>Gelber Bericht</span>${pick('zYellow', z.yellow, [['skip', 'auslassen'], ['normal', 'normal farmen'], ['b', 'mit B angreifen']])}</label>
+              <label><span class="rp-lbl"><i class="rp-cdot rp-cdot-red"></i>Roter Bericht</span>${pick('zRed', z.red, [['skip', 'auslassen'], ['b', 'mit B angreifen']])}</label>
             </div>
           </div>`;
         window.Reaper._zoneRow = zoneRow;
@@ -1147,6 +1172,10 @@ window.Reaper.Main = (function (Library, Translation) {
           .fgx .rp-zg{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px;}
           .fgx .rp-zg .rp-lbl{margin-top:10px;}
           .fgx .rp-zg input.rp-n{width:84px;}
+          .fgx .rp-small .wd-chip{flex:1 1 130px;padding:9px 8px;text-align:center;display:grid;place-items:center;}
+          .fgx .rp-small .wd-chip b{margin:0;font-size:13.5px;}
+          .fgx .rp-zl{grid-template-columns:minmax(0,1fr) minmax(0,1fr);}
+          .fgx .rp-zl select{font-size:14px;}
           .fgx .info_box{background:linear-gradient(160deg,rgba(217,75,69,.38),#2A1416 55%,#170C0E)!important;border:1px solid rgba(217,75,69,.55)!important;color:#fff!important;border-radius:14px;}
         </style>
         <div class="fgx">
@@ -1165,35 +1194,16 @@ window.Reaper.Main = (function (Library, Translation) {
                 <span class="rp-lbl">Dorfgruppe</span>
                 ${groupSelect}
                 ${templatesHtml ? `<span class="rp-lbl">Farmvorlagen</span>${templatesHtml}` : ''}
+                ${game_data.market == 'nl' ? `<div class="wd-chips" style="margin-top:10px;">${opt('optionNewbarbs', options.optionNewbarbs, t.options.newbarbs)}</div>` : ''}
               </div>
               </div>
             </section>
             <section data-sec="zones">
               <h2>Bereiche<em class="rp-sum"></em></h2>
               <div class="rp-sec">
-              <div class="rp-muted" style="margin:-4px 2px 10px;">Abstand = Minuten zwischen zwei Angriffen aufs selbe Dorf</div>
+              <div class="rp-muted" style="margin:-4px 2px 10px;">Jeder Bereich hat eigene Abstände und Vorlagen. Abstand = Minuten zwischen zwei Angriffen aufs selbe Dorf.</div>
               <div class="rp-zones">${options.zones.map(zoneRow).join('')}</div>
               <button type="button" class="btn sm ghost rp-add">+ Bereich</button>
-              </div>
-            </section>
-            <section data-sec="tpl">
-              <h2>Vorlagen<em class="rp-sum"></em></h2>
-              <div class="rp-sec">
-              <div class="rp-card wd-chips">
-                ${opt('optionUseC', options.optionUseC, 'Vorlage C nutzen', 'Wo ein Späherbericht da ist: genau die Truppen, die die gespähte Beute tragen')}
-                ${opt('optionMaxloot', options.optionMaxloot, 'Vorlage B bei voller Beute', 'Letzter Angriff hat alles mitgenommen')}
-                ${game_data.market == 'nl' ? opt('optionNewbarbs', options.optionNewbarbs, t.options.newbarbs) : ''}
-              </div>
-              </div>
-            </section>
-            <section data-sec="loss">
-              <h2>Verluste<em class="rp-sum"></em></h2>
-              <div class="rp-sec">
-              <div class="rp-card wd-chips">
-                ${opt('optionLossesYellowB', options.optionLossesYellowB, 'Gelber Bericht → Vorlage B', 'Teilverluste: mit B statt A/C angreifen', 'yellow')}
-                ${opt('optionLosses', options.optionLosses, 'Gelbe sonst normal farmen', 'Ohne B: nicht aussortieren, sondern mit A/C', 'yellow')}
-                ${opt('optionLossesRedB', options.optionLossesRedB, 'Roter Bericht → Vorlage B', 'Alles verloren: mit B angreifen. Aus = rote Dörfer auslassen', 'red')}
-              </div>
               </div>
             </section>
             <input type="button" class="btn optionButton" value="Farms planen">
@@ -1277,7 +1287,7 @@ window.Reaper.Main = (function (Library, Translation) {
         <div class="rp-tile"><div class="k">davon B / C</div><b>${st.bCount || 0} / ${st.cCount || 0}</b></div>
         <div class="rp-tile"><div class="k">Tragkraft</div><b>${fmt(st.carrySum || 0)}</b></div>
       </div>
-      <div class="rp-skip">Nicht eingeplant: ${w.spacing || 0}× Abstand · ${w.troops || 0}× keine Truppen · ${w.range || 0}× außer Reichweite${w.bRunning ? ` · ${w.bRunning}× B unterwegs` : ''}</div>
+      <div class="rp-skip">Nicht eingeplant: ${w.spacing || 0}× Abstand · ${w.troops || 0}× keine Truppen · ${w.range || 0}× außer Reichweite${w.loss ? ` · ${w.loss}× wegen Verlusten ausgelassen` : ''}${w.bRunning ? ` · ${w.bRunning}× B unterwegs` : ''}</div>
       ${cHint}
       <div id="ReaperProgressbar" class="progress-bar live-progress-bar progress-bar-alive"><div></div><span class="label" style="margin-top:0px;"></span></div>
       <div class="rp-list"><table>
@@ -1872,48 +1882,45 @@ window.Reaper.Main = (function (Library, Translation) {
   //  - jede Farm bekommt das NÄCHSTE eigene Dorf, das die Vorlage stellen kann
   //  - in Runden: erst jede Farm einmal, dann zweite Angriffe usw. (faire Verteilung der Truppen)
   //  - Abstände zu laufenden Angriffen und zum letzten Bericht wie gehabt, B bei Verlusten mit B-Sperre
-  const createPlanning = function (zones, opts, data) {
-    const LOSS = ['yellow', 'red', 'red_blue'];
+  // Vorlagen und Verlust-Regeln gelten je Bereich. Maßgeblich ist der Bereich des nächsten eigenen Dorfs;
+  // angegriffen wird nur aus Bereichen, in denen die Vorlage auch erlaubt ist.
+  const createPlanning = function (zones, data) {
     const now = Math.round(lib.getCurrentServerTime() / 1000);
     const carry = lib.getUnitCarry() || {};
     const cap = (tpl) =>
       tpl && tpl.unitMap
         ? Object.keys(tpl.unitMap).reduce((n, u) => n + (carry[u] || 0) * tpl.unitMap[u], 0)
         : 0;
-    const tA = data.farms.templates.a;
-    const tB = data.farms.templates.b;
-    const capA = cap(tA);
-    const capB = cap(tB);
     const findZone = (d) => zones.find((z) => d >= z.min && d < z.max);
     const timeOf = (zone, f) =>
       f.max_loot && zone.timeFull !== '' && zone.timeFull != null && !isNaN(zone.timeFull)
         ? zone.timeFull
         : zone.time;
 
-    // Farms mit Vorlage und Beute-Wert
+    const vill = Object.keys(data.villages).map((c) => ({ coord: c, v: data.villages[c] }));
+    const lossRule = (zone, color) =>
+      color == 'yellow' ? zone.yellow : color == 'red' || color == 'red_blue' ? zone.red : 'normal';
+
+    // Farms mit erreichbaren Dörfern (nächstes zuerst), Regeln und Beute-Wert
     const farms = Object.keys(data.farms.farms)
       .map((coord) => {
         const f = data.farms.farms[coord];
-        const lossB =
-          (!!opts.yellowB && f.color == 'yellow') ||
-          (!!opts.redB && (f.color == 'red' || f.color == 'red_blue'));
+        const cands = vill
+          .map((o) => ({ o, d: lib.getDistance(o.coord, coord) }))
+          .map((x) => Object.assign(x, { zone: findZone(x.d) }))
+          .filter((x) => x.zone)
+          .sort((a, b) => a.d - b.d);
+        const near = cands.length ? cands[0].zone : null;
+        const rule = near ? lossRule(near, f.color) : 'normal';
+        const lossB = rule === 'b';
         const hours = f.last_report ? Math.max(0, (now - f.last_report) / 3600) : 24;
         const res = f.res != null ? f.res : null;
         // Wert: gespähte Rohstoffe + Zeit seit dem letzten Bericht (volle Beute zählt doppelt)
         const score = (res !== null ? res / 1000 : 0) + hours * (f.max_loot ? 2 : 1);
-        let tpl = 'a';
-        let why = '';
-        if (lossB) { tpl = 'b'; why = 'Verluste'; }
-        else if (opts.maxloot && f.max_loot) { tpl = 'b'; why = 'volle Beute'; }
-        else if (opts.bigLoot && res !== null && tB && capB > capA && res > capA * 1.5) { tpl = 'b'; why = 'viel Beute'; }
-        // Vorlage C (laut Späherbericht) hat Vorrang vor A/B – außer bei Verlusten
-        let fallback = null;
-        if (opts.useC && !lossB && f.c) { fallback = { tpl, why }; tpl = 'c'; why = 'Späherbericht'; }
-        return { coord, f, lossB, score, tpl, why, fallback };
+        return { coord, f, near, rule, lossB, score, cDone: false, cands: cands.filter((x) => lossRule(x.zone, f.color) === rule) };
       })
       .sort((x, y) => (y.lossB - x.lossB) || (y.score - x.score));
 
-    const vill = Object.keys(data.villages).map((c) => ({ coord: c, v: data.villages[c] }));
     const enough = (v, tpl) => {
       if (!tpl) return false;
       if (v.unitMap && tpl.unitMap) {
@@ -1940,7 +1947,7 @@ window.Reaper.Main = (function (Library, Translation) {
         : (data.commands[coord] || []).length > 0;
 
     const list = [];
-    const why = { range: 0, troops: 0, spacing: 0, bRunning: 0 };
+    const why = { range: 0, troops: 0, spacing: 0, bRunning: 0, loss: 0 };
 
     const speeds = lib.getUnitSpeeds() || {};
     // [Reaper] Welche Truppen C schickt, entscheidet der Server aus dem HERKUNFTSDORF: er nimmt jede Einheit,
@@ -1980,23 +1987,18 @@ window.Reaper.Main = (function (Library, Translation) {
     const lootTaken = (fm) =>
       (data.commandUnits[fm.coord] || []).reduce(
         (n, u) => n + Object.keys(u || {}).reduce((k, x) => k + (carry[x] || 0) * u[x], 0), 0) >= cNeed(fm.f);
-    const tryPlan = (fm) => {
-      const isC = fm.tpl === 'c';
-      const fixed = isC ? null : data.farms.templates[fm.tpl];
+    // Ein Angriff mit dieser Vorlage aus dem nächsten passenden Dorf
+    const tryTpl = (fm, name, reason, cands) => {
+      const isC = name === 'c';
+      const fixed = isC ? null : data.farms.templates[name];
       if (!isC && !fixed) return 'troops';
-      const cands = vill
-        .map((o) => ({ o, d: lib.getDistance(o.coord, fm.coord) }))
-        .filter((x) => findZone(x.d))
-        .sort((a, b) => a.d - b.d);
-      if (!cands.length) return 'range';
       if (!data.commands[fm.coord]) data.commands[fm.coord] = [];
       if (fm.lossB && bRunning(fm.coord, fixed.unitMap || {})) return 'bRunning';
       let sawTroops = false;
-      for (const { o, d } of cands) {
+      for (const { o, d, zone } of cands) {
         const tpl = isC ? cTemplate(fm.f, o) : fixed;
         if (!enough(o.v, tpl)) continue;
         sawTroops = true;
-        const zone = findZone(d);
         const travel = Math.round(d * tpl.speed * 60);
         const arrival = now + travel + Math.round(list.length / 5);
         let gap = 0;
@@ -2018,12 +2020,12 @@ window.Reaper.Main = (function (Library, Translation) {
           origin: { coord: o.coord, name: o.v.name, id: o.v.id },
           target: { coord: fm.coord, id: fm.f.id },
           fields: d,
-          template: { name: fm.tpl, id: tpl.id, report: tpl.report || null, units: Object.assign({}, tpl.unitMap || {}) },
+          template: { name, id: tpl.id, report: tpl.report || null, units: Object.assign({}, tpl.unitMap || {}) },
           diag: isC ? { have: before, res: fm.f.res || 0, fc: fm.f.c.units, ticks: cTicked } : null,
           travel,
           gap,
           lossB: fm.lossB,
-          why: fm.why,
+          why: reason,
           carry: cap(tpl),
         });
         return true;
@@ -2031,31 +2033,41 @@ window.Reaper.Main = (function (Library, Translation) {
       return sawTroops ? 'spacing' : 'troops';
     };
 
+    // Reihenfolge je Farm: C (Späherbericht) -> B (volle Beute) -> A; bei Verlusten nur B
+    const tryPlan = (fm) => {
+      if (!fm.near) return 'range';
+      if (fm.rule === 'skip') return 'loss';
+      if (fm.lossB) return tryTpl(fm, 'b', 'Verluste', fm.cands);
+      const steps = [];
+      if (fm.near.c && fm.f.c && !fm.cDone && !lootTaken(fm)) steps.push(['c', 'Späherbericht', (z) => z.c]);
+      if (fm.near.b && fm.f.max_loot) steps.push(['b', 'volle Beute', (z) => z.b]);
+      steps.push(['a', '', () => true]);
+      let cands = fm.cands;
+      let result = 'troops';
+      for (const [name, reason, allowed] of steps) {
+        const use = cands.filter((x) => allowed(x.zone));
+        if (!use.length) continue;
+        const r = tryTpl(fm, name, reason, use);
+        if (r === true) {
+          // C höchstens einmal je Bericht: die gespähte Beute ist danach weg
+          if (name === 'c') fm.cDone = true;
+          return true;
+        }
+        // Am Abstand gescheitert: aus diesen Bereichen nicht mit einer anderen Vorlage nachlegen
+        if (r === 'spacing') {
+          result = 'spacing';
+          cands = cands.filter((x) => !allowed(x.zone));
+        }
+      }
+      return result;
+    };
+
     // Runden: jede Farm höchstens einen Angriff pro Runde
     let active = farms;
     for (let round = 0; round < 6 && active.length; round++) {
       const next = [];
       active.forEach((fm) => {
-        const noC = () => {
-          fm.tpl = fm.fallback.tpl;
-          fm.why = fm.fallback.why;
-          fm.fallback = null;
-        };
-        if (fm.tpl === 'c' && fm.fallback && lootTaken(fm)) noC();
-        let r = tryPlan(fm);
-        // C ging nicht (Truppen fehlen) -> mit der Vorlage, die es ohne C geworden wäre
-        if (r === 'troops' && fm.tpl === 'c' && fm.fallback) {
-          noC();
-          r = tryPlan(fm);
-        }
-        // B war nur wegen (viel/voller) Beute gedacht und kein Dorf kann B stellen -> dann eben A
-        if (r === 'troops' && fm.tpl === 'b' && !fm.lossB && data.farms.templates.a) {
-          fm.tpl = 'a';
-          fm.why = '';
-          r = tryPlan(fm);
-        }
-        // C höchstens einmal je Bericht: die gespähte Beute ist danach weg
-        if (r === true && fm.tpl === 'c' && fm.fallback) noC();
+        const r = tryPlan(fm);
         if (r === true) next.push(fm);
         else if (round === 0) why[r] = (why[r] || 0) + 1;
       });

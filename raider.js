@@ -12,7 +12,7 @@
  */
 (function () {
     'use strict';
-    var VERSION = '1.4.0';
+    var VERSION = '1.4.1';
     if (window.__raider && window.__raider.open) { window.__raider.open(); return; }
     if (typeof game_data === 'undefined' || typeof $ === 'undefined') { alert('Raider bitte im Spiel starten.'); return; }
 
@@ -147,10 +147,12 @@
     function sSet(ops) { return queue(ops); }
     function poll() {
         if (!LINK || !$('#rd').length) return;
+        if (view === 'main' && phase === 'preview' && plan && !sending && nowMs() - plan.at > 60000 && packs().length) recalc();
         sApi('cfg?v=' + ver).then(function (d) {
             setOnline(true);
             var who = takeCfg(d);
             if (pend.length) flush();
+            if (sentQ.length) flushSent();
             if (d && !d.same) {
                 if (who) toast('Geändert von ' + who);
                 if (!cfg.profiles[selP]) selP = cfg.porder[0];
@@ -374,7 +376,7 @@
     /* Ein Dorf: freie Stufen bestimmen, Laufzeit festlegen, Truppen so verteilen, dass die Beute pro Stunde am größten ist */
     function planVillage(v, p, T0) {
         var id = String(v.village_id), now = nowMs(), rule = (cfg.villages || {})[id] || {}, o = cfg.opts || {}, sd = sdata && sdata.villages ? sdata.villages[id] || {} : {};
-        var res = { id: id, v: v, pid: p.id, sq: {}, notes: [], why: {}, loot: 0, end: 0 };
+        var res = { id: id, v: v, pid: p.id, sq: {}, notes: [], why: {}, loot: 0, end: 0, run: 0, at: now };
         if (v.has_rally_point === false) { res.notes.push('kein Versammlungsplatz'); return res; }
         if (rule.never) { res.notes.push('nie'); res.off = true; return res; }
         var running = [], free = [], scavUnits = {};
@@ -388,7 +390,7 @@
                 Object.keys(uc).forEach(function (u) { scavUnits[u] = (scavUnits[u] || 0) + (+uc[u] || 0); });
             } else free.push(k);
         });
-        res.end = running.length ? Math.max.apply(null, running) : 0;
+        res.end = res.run = running.length ? Math.max.apply(null, running) : 0;
         if (!free.length) { res.notes.push(running.length ? 'alle Stufen unterwegs' : 'keine Stufe frei'); return res; }
         var T = (T0 - now) / 1000;
         if (o.align && res.end > T0) { T = (res.end - now) / 1000; res.notes.push('mit Stufe bis ' + hm(res.end)); }
@@ -507,7 +509,7 @@
                     });
                 } catch (e) {}
                 pack.forEach(function (r) { if (bad[r.id]) sendState.failed[r.id] = bad[r.id]; else { sendState.done[r.id] = 1; delete sendState.failed[r.id]; } });
-                afterSend(pack.filter(function (r) { return !bad[r.id]; }));
+                afterSend(pack.filter(function (r) { return !bad[r.id]; }), resp);
             }, function () {
                 pack.forEach(function (r) { sendState.failed[r.id] = 'Fehler beim Senden'; });
                 skipFailed(pack);
@@ -515,10 +517,10 @@
             });
         }, Math.max(0, lastReq + GAP - Date.now()));
         function done() { sending = false; sendState.running = false; render(); }
-        function afterSend(ok) {
+        function afterSend(ok, resp) {
             if (ok.length) {
                 sendState.sent += ok.length;
-                markSent(ok);
+                markSent(ok, resp);
             }
             skipFailed(pack);
             done();
@@ -527,17 +529,54 @@
     }
     function skipFailed(pack) { pack.forEach(function (r) { if (sendState.failed[r.id]) skipped[r.id] = 'fail'; }); }
     function retryFailed() { Object.keys(sendState.failed).forEach(function (id) { delete skipped[id]; delete sendState.failed[id]; }); render(); }
-    function markSent(rows) {
-        var o = retLoad(), now = nowMs(), out = [];
+    /* Rückkehrzeiten aus der Antwort des Spiels, falls sie dabei sind: { "dorf_stufe": ms } */
+    function returnsFrom(resp) {
+        var out = {}, n = 0;
+        (function walk(o, d) {
+            if (!o || typeof o !== 'object' || d > 8 || ++n > 20000) return;
+            if (o.village_id != null && o.options && typeof o.options === 'object') {
+                Object.keys(o.options).forEach(function (k) {
+                    var sq = o.options[k] && o.options[k].scavenging_squad, t = sq && +sq.return_time * 1000;
+                    if (t > nowMs()) out[o.village_id + '_' + k] = t;
+                });
+                return;
+            }
+            Object.keys(o).forEach(function (k) { walk(o[k], d + 1); });
+        })(resp, 0);
+        return out;
+    }
+    function markSent(rows, resp) {
+        var o = retLoad(), now = nowMs(), out = [], real = {};
+        try { real = returnsFrom(resp); } catch (e) {}
         rows.forEach(function (r) {
-            Object.keys(r.sq).forEach(function (k) {
+            /* die Laufzeit beginnt mit dem Abschicken, nicht mit dem Berechnen */
+            var late = Math.max(0, now - r.at), ks = Object.keys(r.sq);
+            r.end = r.run;
+            ks.forEach(function (k) { r.sq[k].ret = real[r.id + '_' + k] || r.sq[k].ret + late; r.end = Math.max(r.end, r.sq[k].ret); });
+            r.at = now;
+            ks.forEach(function (k) {
                 o.s[r.id + '_' + k] = [vName(r.v), Math.round(r.sq[k].ret / 1000), now];
                 out.push({ vid: +r.id, opt: +k, ret: Math.round(r.sq[k].ret / 1000), end: Math.round(r.end / 1000), units: r.sq[k].units, name: vShort(r.v), coord: r.v.x ? r.v.x + '|' + r.v.y : '' });
             });
         });
         o.sent = now; lsSet('msReturns', o);
         try { document.dispatchEvent(new CustomEvent('dieter:aktualisieren')); } catch (e) {}
-        if (LINK && online && out.length) sApi('sent', { world: game_data.world, returns: out }).catch(function () {});
+        if (out.length) { sentQ.push({ world: game_data.world, returns: out }); lsSet('raider_sentq', sentQ); flushSent(); }
+    }
+    /* Meldung „abgeschickt“ an Sentinel: bleibt gemerkt, bis der Server sie bestätigt hat */
+    var sentQ = lsGet('raider_sentq', []), sentBusy = false;
+    if (!Array.isArray(sentQ)) sentQ = [];
+    function flushSent() {
+        var t = nowMs() / 1000, n = sentQ.length;
+        sentQ = sentQ.filter(function (e) { return e && e.returns && e.returns.some(function (r) { return r.ret > t; }); });   /* schon zurück: nicht mehr nötig */
+        if (sentQ.length !== n) lsSet('raider_sentq', sentQ);
+        if (sentBusy || !sentQ.length || !LINK) return;
+        sentBusy = true;
+        var e = sentQ[0];
+        sApi('sent', e).then(function () {
+            sentBusy = false; sentQ = sentQ.filter(function (x) { return x !== e; }); lsSet('raider_sentq', sentQ);
+            flushSent();
+        }).catch(function (er) { sentBusy = false; setOnline(false, er); toast('Raubzüge sind raus – Sentinel erfährt es, sobald es erreichbar ist'); });
     }
 
     /* ================= Oberfläche ================= */
@@ -619,6 +658,7 @@
         }).then(function () {
             selP = cfg.porder[0]; phase = 'setup'; render();
             if (pend.length) flush();
+            if (sentQ.length) flushSent();
         }).catch(function (e) { busy('<b class="rd-err">' + esc(e.message || e) + '</b>'); });
     }
 

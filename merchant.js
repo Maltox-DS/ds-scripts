@@ -12,7 +12,7 @@
  */
 (function () {
     'use strict';
-    var VERSION = '1.2.1';
+    var VERSION = '1.3.0';
     if (window.__merchant) { window.__merchant.open(); return; }
     if (typeof game_data === 'undefined' || typeof $ === 'undefined') { alert('Merchant bitte im Spiel starten.'); return; }
 
@@ -201,6 +201,31 @@
         }).catch(function (e) { loadErr = (e && e.message) || 'Unbekannter Fehler'; }).then(function () { busyLoad = false; render(); });
     }
 
+    /* ================= Meldung an Sentinel ================= */
+    /* Nur wenn Sentinel auf diesem Gerät eingerichtet ist; geht an den eigenen Server, nie ans Spiel. Was nicht ankommt, wird nachgeholt. */
+    var TRQ = 'merchant_sentq', trBusy = false;
+    function trLoad() { try { return JSON.parse(localStorage.getItem(TRQ) || '[]') || []; } catch (e) { return []; } }
+    function trSave(a) { try { localStorage.setItem(TRQ, JSON.stringify(a.slice(-200))); } catch (e) {} }
+    function trFlush() {
+        var u = null, list = trLoad();
+        try { u = localStorage.getItem('sentinel_fg_url'); } catch (e) {}
+        if (!u) { if (list.length) trSave([]); return; }
+        if (!list.length || trBusy || typeof fetch !== 'function') return;
+        trBusy = true;
+        var ids = list.map(function (x) { return x.uid; });
+        fetch(u.replace('/api/fg_cmds', '/api/tr_sent'), { method: 'POST', headers: { 'Content-Type': 'text/plain' }, keepalive: true,
+            body: JSON.stringify({ world: game_data.world, t: list }) })
+            .then(function (r) { if (!r.ok) throw new Error(r.status); trSave(trLoad().filter(function (x) { return ids.indexOf(x.uid) < 0; })); trBusy = false; if (trLoad().length) trFlush(); })
+            .catch(function () { trBusy = false; });
+    }
+    function trReport(t) {
+        var a = trLoad();
+        a.push({ uid: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), at: Math.round(Date.now() / 1000), src: t.from.coord, dst: t.to.coord,
+            src_name: t.from.name, dst_name: t.to.name, merchants: t.mer, res: { wood: t.res.wood, stone: t.res.stone, iron: t.res.iron } });
+        trSave(a); trFlush();
+    }
+    trFlush();
+
     /* ================= Abschicken ================= */
     function nextIdx() { for (var i = 0; i < P.list.length; i++) if (!P.list[i].st) return i; return -1; }
     function send(i) {
@@ -211,7 +236,7 @@
         function end(st, msg) {
             if (over) return;
             over = true; clearTimeout(timer); sending = false; t.st = st; t.msg = msg || '';
-            if (st === 'ok') loadedAt = Date.now(); else toast(msg);
+            if (st === 'ok') { loadedAt = Date.now(); try { trReport(t); } catch (e) {} } else toast(msg);
             render();
         }
         var timer = setTimeout(function () { end('fail', 'Keine Antwort vom Spiel – bitte im Marktplatz prüfen'); }, WAIT);

@@ -2117,7 +2117,8 @@ window.Reaper.Main = (function (Library, Translation) {
     fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain' },
-      body: JSON.stringify({ world: game_data.world, a: batch }),
+      // pc: Sentinels Skript liest die Farmzüge auf dieser Seite schon selbst mit
+      body: JSON.stringify({ world: game_data.world, a: batch, pc: !!window.__dsnReads, by: localStorage.getItem('dsn_player') || '' }),
       keepalive: true,
     })
       .then((r) => {
@@ -2129,12 +2130,12 @@ window.Reaper.Main = (function (Library, Translation) {
         sentTimer = setTimeout(flushSent, 15000);
       });
   };
-  // Eintrag: [Ziel, Ankunft, Truppen, Herkunftsdorf-ID] – ein älteres Sentinel liest nur die ersten beiden
-  const reportSent = function (coord, arrival, units, origin) {
+  // Eintrag: [Ziel, Ankunft, Truppen, Herkunftsdorf-ID, Vorlage C] – ein älteres Sentinel liest nur die ersten beiden
+  const reportSent = function (coord, arrival, units, origin, isC) {
     if (!units || typeof units !== 'object' || !Object.keys(units).length) units = null;
     rememberSent(coord, arrival, units);
     if (!sentUrl()) return;
-    sentQueue.push(units ? [coord, arrival, units, parseInt(origin) || 0] : [coord, arrival]);
+    sentQueue.push(units ? [coord, arrival, units, parseInt(origin) || 0, isC ? 1 : 0] : [coord, arrival]);
     clearTimeout(sentTimer);
     sentTimer = setTimeout(flushSent, sentQueue.length >= 50 ? 0 : 3000);
   };
@@ -2228,7 +2229,7 @@ window.Reaper.Main = (function (Library, Translation) {
           if (coord) {
             if (!liveArrivals[coord]) liveArrivals[coord] = [];
             liveArrivals[coord].push(arriveNow);
-            reportSent(coord, arriveNow, $this.data('units'), $this.data('origin'));
+            reportSent(coord, arriveNow, $this.data('units'), $this.data('origin'), report);
           }
           UI.SuccessMessage(r.success);
           $pb.data('current', $pb.data('current') + 1);

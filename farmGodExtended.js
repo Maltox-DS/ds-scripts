@@ -996,7 +996,7 @@ window.FarmGod.Main = (function (Library, Translation) {
                     <td style="text-align:center;">${val.fields.toFixed(2)}</td>
                     <td style="text-align:center;"><a href="#" data-origin="${val.origin.id
             }" data-target="${val.target.id}" data-template="${val.template.id
-            }" data-coord="${val.target.coord}" data-travel="${val.travel || 0}" data-gap="${val.gap || 0}" data-lossb="${val.lossB ? 1 : 0}" class="farmGod_icon farm_icon farm_icon_${val.template.name
+            }" data-coord="${val.target.coord}" data-travel="${val.travel || 0}" data-gap="${val.gap || 0}" data-lossb="${val.lossB ? 1 : 0}" data-units='${JSON.stringify(val.template.units || {})}' class="farmGod_icon farm_icon farm_icon_${val.template.name
             }" style="margin:auto;"></a></td>
                   </tr>`;
         });
@@ -1407,13 +1407,13 @@ window.FarmGod.Main = (function (Library, Translation) {
             for (let c in data.commands) data.commands[c].forEach((t) => { if (t > lastArr) lastArr = t; });
             const own = ownSent();
             let n = 0;
-            own.forEach(([coord, t]) => {
+            own.forEach(([coord, t, units]) => {
               if (t <= lastArr) return;
               if (!data.commands.hasOwnProperty(coord)) data.commands[coord] = [];
               data.commands[coord].push(t);
               if (data.commandUnitsParsed) {
                 if (!data.commandUnits.hasOwnProperty(coord)) data.commandUnits[coord] = [];
-                data.commandUnits[coord].push({});
+                data.commandUnits[coord].push(units || {});
               }
               n++;
             });
@@ -1606,6 +1606,10 @@ window.FarmGod.Main = (function (Library, Translation) {
           let runningUnits = data.commandUnits[el.coord] || [];
           let bMap = template.unitMap || {};
           let isB = (u) => {
+            // Truppen unbekannt (nur Ziel/Ankunft gemeldet): könnte B sein -> kein weiteres B schicken
+            if (!Object.keys(u || {}).some((k) => u[k] > 0)) return true;
+            // Rammen/Katas unterwegs zählen als B, auch wenn die Vorlage seitdem geändert wurde
+            if (['ram', 'catapult'].some((k) => bMap[k] > 0 && u[k] > 0)) return true;
             let keys = new Set([...Object.keys(bMap), ...Object.keys(u)]);
             if (!Object.keys(bMap).length) return false;
             for (let k of keys) if ((u[k] || 0) !== (bMap[k] || 0)) return false;
@@ -1626,7 +1630,7 @@ window.FarmGod.Main = (function (Library, Translation) {
             },
             target: { coord: el.coord, id: farmIndex.id },
             fields: distance,
-            template: { name: template_name, id: template.id },
+            template: { name: template_name, id: template.id, units: Object.assign({}, template.unitMap || {}) },
             travel: Math.round(distance * template.speed * 60),
             gap: 0,
             lossB: true,
@@ -1680,7 +1684,7 @@ window.FarmGod.Main = (function (Library, Translation) {
             },
             target: { coord: el.coord, id: farmIndex.id },
             fields: distance,
-            template: { name: template_name, id: template.id },
+            template: { name: template_name, id: template.id, units: Object.assign({}, template.unitMap || {}) },
             travel: Math.round(distance * template.speed * 60),
             gap: maxTimeDiff,
             lossB: false,
@@ -1706,10 +1710,10 @@ window.FarmGod.Main = (function (Library, Translation) {
       return [];
     }
   }
-  function rememberSent(coord, arrival) {
+  function rememberSent(coord, arrival, units) {
     try {
       const list = ownSent();
-      list.push([coord, arrival]);
+      list.push(units ? [coord, arrival, units] : [coord, arrival]);
       localStorage.setItem(OWN_KEY, JSON.stringify(list.slice(-6000)));
     } catch (e) {}
   }
@@ -1731,13 +1735,14 @@ window.FarmGod.Main = (function (Library, Translation) {
     clearTimeout(sentTimer);
     const url = sentUrl();
     if (!url || !sentQueue.length || typeof fetch !== 'function') return;
-    const batch = sentQueue.splice(0, 1000);     // keepalive erlaubt nur kleine Pakete
+    const batch = sentQueue.splice(0, 400);      // keepalive erlaubt nur kleine Pakete (64 KB)
     if (sentQueue.length) sentTimer = setTimeout(flushSent, 1000);
     // text/plain: ohne Vorab-Anfrage (CORS), keepalive: kommt auch an, wenn die Seite gerade wechselt
     fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain' },
-      body: JSON.stringify({ world: game_data.world, a: batch }),
+      // pc: Sentinels Skript liest die Farmzüge auf dieser Seite schon selbst mit (wie in Reaper)
+      body: JSON.stringify({ world: game_data.world, a: batch, pc: !!window.__dsnReads, by: localStorage.getItem('dsn_player') || '' }),
       keepalive: true,
     })
       .then((r) => {
@@ -1749,10 +1754,12 @@ window.FarmGod.Main = (function (Library, Translation) {
         sentTimer = setTimeout(flushSent, 15000);
       });
   };
-  const reportSent = function (coord, arrival) {
-    rememberSent(coord, arrival);
+  // Eintrag: [Ziel, Ankunft, Truppen, Herkunftsdorf-ID, Vorlage C] – gleiches Format wie Reaper
+  const reportSent = function (coord, arrival, units, origin) {
+    if (!units || typeof units !== 'object' || !Object.keys(units).length) units = null;
+    rememberSent(coord, arrival, units);
     if (!sentUrl()) return;
-    sentQueue.push([coord, arrival]);
+    sentQueue.push(units ? [coord, arrival, units, parseInt(origin) || 0, 0] : [coord, arrival]);
     clearTimeout(sentTimer);
     sentTimer = setTimeout(flushSent, sentQueue.length >= 50 ? 0 : 3000);
   };
@@ -1810,7 +1817,7 @@ window.FarmGod.Main = (function (Library, Translation) {
           if (coord) {
             if (!liveArrivals[coord]) liveArrivals[coord] = [];
             liveArrivals[coord].push(arriveNow);
-            reportSent(coord, arriveNow);
+            reportSent(coord, arriveNow, $this.data('units'), $this.data('origin'));
           }
           UI.SuccessMessage(r.success);
           $pb.data('current', $pb.data('current') + 1);

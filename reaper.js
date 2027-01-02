@@ -1936,6 +1936,10 @@ window.Reaper.Main = (function (Library, Translation) {
       if (left) v.units = left;
     };
     const sameUnits = (u, m) => {
+      // Truppen unbekannt (nur Ziel/Ankunft gemeldet): könnte B sein -> kein weiteres B schicken
+      if (!Object.keys(u || {}).some((k) => u[k] > 0)) return true;
+      // Rammen/Katas unterwegs zählen als B, auch wenn die Vorlage seitdem geändert wurde
+      if (['ram', 'catapult'].some((k) => m[k] > 0 && u[k] > 0)) return true;
       if (!Object.keys(m).length) return false;
       const keys = new Set([...Object.keys(m), ...Object.keys(u)]);
       for (let k of keys) if ((u[k] || 0) !== (m[k] || 0)) return false;

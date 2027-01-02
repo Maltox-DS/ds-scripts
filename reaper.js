@@ -1289,7 +1289,7 @@ window.Reaper.Main = (function (Library, Translation) {
             <td><a href="${game_data.link_base_pure}info_village&id=${val.origin.id}">${val.origin.name}</a> <small>${val.origin.coord}</small></td>
             <td><a href="${game_data.link_base_pure}info_village&id=${val.target.id}">${val.target.coord}</a>${val.why ? ` <small>· ${val.why}</small>` : ''}</td>
             <td class="d">${val.fields.toFixed(1)}</td>
-            <td class="f"><a href="#" data-origin="${val.origin.id}" data-target="${val.target.id}" data-template="${val.template.id}" data-coord="${val.target.coord}" data-travel="${val.travel || 0}" data-gap="${val.gap || 0}" data-lossb="${val.lossB ? 1 : 0}" data-report="${val.template.report || ''}" data-units='${JSON.stringify(val.template.units || {})}' class="reaper_icon farm_icon farm_icon_${val.template.name}" style="margin:auto;"></a></td>
+            <td class="f"><a href="#" data-origin="${val.origin.id}" data-target="${val.target.id}" data-template="${val.template.id}" data-coord="${val.target.coord}" data-travel="${val.travel || 0}" data-gap="${val.gap || 0}" data-lossb="${val.lossB ? 1 : 0}" data-report="${val.template.report || ''}" data-units='${JSON.stringify(val.template.units || {})}'${val.diag ? ` data-diag='${JSON.stringify(Object.assign({ from: val.origin.coord }, val.diag))}'` : ''} class="reaper_icon farm_icon farm_icon_${val.template.name}" style="margin:auto;"></a></td>
           </tr>`;
       });
     } else {
@@ -1969,7 +1969,11 @@ window.Reaper.Main = (function (Library, Translation) {
         need -= n * carry[u];
       });
       if (need > 0 || !Object.keys(m).length) return null;
-      if (have.spy > 0 && cMay('spy')) m.spy = 1;
+      // Das Spiel rechnet bei C immer einen Späher mit ein – ohne Späher im Dorf lehnt es vermutlich ab
+      if (f.c.units.spy > 0 && cMay('spy')) {
+        if (!(have.spy > 0)) return null;
+        m.spy = 1;
+      }
       return { id: null, report: f.c.report, unitMap: m, units: null, speed: Math.max(...Object.keys(m).map((u) => speeds[u] || 0)) };
     };
     // Gespähte Beute wird schon von laufenden Angriffen geholt? Dann lohnt C auf denselben Bericht nicht noch einmal
@@ -2003,6 +2007,7 @@ window.Reaper.Main = (function (Library, Translation) {
           if (data.commands[fm.coord].some((ts) => Math.abs(ts - arrival) < gap)) continue;
           if (fm.f.last_report && arrival - fm.f.last_report < gap) continue;
         }
+        const before = isC ? Object.assign({}, o.v.unitMap || {}) : null;
         take(o.v, tpl);
         data.commands[fm.coord].push(arrival);
         if (fm.lossB) {
@@ -2014,6 +2019,7 @@ window.Reaper.Main = (function (Library, Translation) {
           target: { coord: fm.coord, id: fm.f.id },
           fields: d,
           template: { name: fm.tpl, id: tpl.id, report: tpl.report || null, units: Object.assign({}, tpl.unitMap || {}) },
+          diag: isC ? { have: before, res: fm.f.res || 0, fc: fm.f.c.units, ticks: cTicked } : null,
           travel,
           gap,
           lossB: fm.lossB,
@@ -2134,6 +2140,28 @@ window.Reaper.Main = (function (Library, Translation) {
   };
   window.addEventListener('pagehide', flushSent);
 
+  // [Reaper] Lehnt der Server C ab: anzeigen, womit gerechnet wurde (bleibt über der Liste stehen)
+  const showCDiag = function ($this, msg) {
+    const d = $this.data('diag');
+    if (!d) return;
+    const N = { spear: 'Speer', sword: 'Schwert', axe: 'Axt', archer: 'Bogen', spy: 'Späher', light: 'LKav', marcher: 'BBogen', heavy: 'SKav', ram: 'Rammen', catapult: 'Katas', knight: 'Paladin', snob: 'AG' };
+    const list = (u) => Object.keys(u || {}).filter((k) => u[k] > 0).map((k) => u[k] + ' ' + (N[k] || k)).join(', ') || 'nichts';
+    const ticks = d.ticks ? Object.keys(d.ticks).filter((k) => d.ticks[k]).map((k) => N[k] || k).join(', ') || 'keine' : 'nicht lesbar';
+    const live = liveUnits[$this.data('origin')];
+    $('.rp-cdiag').remove();
+    const $box = $('<div class="rp-skip rp-cdiag" style="color:var(--bad-text);border:1px solid rgba(217,75,69,.55);border-radius:10px;padding:8px 11px;"></div>');
+    [
+      'Vorlage C abgelehnt: ' + msg,
+      'Von ' + d.from + ' nach ' + $this.data('coord') + (String($this.data('origin')) === String(game_data.village.id) ? ' (geöffnetes Dorf)' : ' (anderes Dorf als geöffnet)'),
+      'Geplant: ' + list($this.data('units')) + ' für ' + d.res + ' Rohstoffe',
+      'Im Dorf laut Übersicht: ' + list(d.have),
+      live ? 'Zuletzt vom Server gemeldet: ' + list(Object.fromEntries(Object.entries(live.units).map(([k, v]) => [k, num(v)]))) : '',
+      'Vorhersage des Spiels: ' + list(d.fc),
+      'Für C angehakt: ' + ticks,
+    ].filter(Boolean).forEach((x) => $('<div></div>').text(x).appendTo($box));
+    $('#ReaperProgressbar').before($box);
+  };
+
   const sendFarm = function ($this) {
     // [Maltox] Vor jedem einzelnen Abschicken prüfen
     if (window.Reaper.botStop || window.Reaper.botNow()) {
@@ -2230,6 +2258,7 @@ window.Reaper.Main = (function (Library, Translation) {
             return;
           }
           UI.ErrorMessage(msg || t.messages.sendError);
+          if (report) showCDiag($this, msg);
           $pb.data('current', $pb.data('current') + 1);
           UI.updateProgressBar(
             $pb,

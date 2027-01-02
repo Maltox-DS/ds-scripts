@@ -46,7 +46,8 @@ javascript:$.getScript('https://maltox-ds.github.io/ds-scripts/raider.js');void 
 ```
 
 **Voraussetzung:** Sentinel muss auf dem Gerät einmal gelaufen sein (Tampermonkey am PC oder Sentinel-Schnellleiste am Handy),
-damit Raider weiß, wo die Einstellungen liegen. Alte Profile aus Mass Scavenge Extended lassen sich im Raider mit einem Klick übernehmen.
+damit Raider weiß, wo die Einstellungen liegen. Alte Profile aus Mass Scavenge Extended übernimmt Raider beim ersten Öffnen
+von selbst (ohne Duplikate). Änderungen ohne Verbindung werden gemerkt und nachgeschickt.
 
 ## Ranger by Maltox
 

@@ -12,7 +12,7 @@
  */
 (function () {
     'use strict';
-    var VERSION = '1.3.1';
+    var VERSION = '1.4.0';
     if (window.__raider && window.__raider.open) { window.__raider.open(); return; }
     if (typeof game_data === 'undefined' || typeof $ === 'undefined') { alert('Raider bitte im Spiel starten.'); return; }
 
@@ -93,21 +93,64 @@
     function takeCfg(d) {
         if (!d || !d.ok || d.same) return '';
         var who = (ver >= 0 && d.v !== ver && d.last && d.last.v === d.v && !mine[d.v]) ? d.last.who : '';
-        cfg = d.cfg; ver = d.v; lastInfo = d.last || {};
+        /* Änderungen an einem Profil, das jemand anderes inzwischen gelöscht hat, fallen weg (sonst käme es halb leer zurück) */
+        var n0 = pend.length;
+        pend = pend.filter(function (op) {
+            var k = op.p.split('.');
+            return k[0] !== 'profiles' || k.length < 3 || d.cfg.profiles[k[1]] || pend.some(function (y) { return y.p === 'profiles.' + k[1] && !y.del; });
+        });
+        if (pend.length !== n0) lsSet('raider_pend', pend);
+        cfg = applyPend(d.cfg); ver = d.v; lastInfo = d.last || {};
         lsSet('raider_cfg', { v: ver, cfg: cfg, ts: Date.now() });
         return who;
     }
     var mine = {};    /* Fassungen, die dieses Fenster selbst erzeugt hat (keine „geändert von“-Meldung) */
-    function sSet(ops) {
-        if (!online) { toast('Sentinel nicht erreichbar – Änderung nicht gespeichert'); return Promise.resolve(); }
-        return sApi('cfg', { ops: ops }).then(function (d) { if (d.v) mine[d.v] = 1; takeCfg(d); if (d.errors) toast(d.errors.join(' · ')); })
-            .catch(function () { toast('Nicht gespeichert – Sentinel nicht erreichbar'); });
+    /* Änderungen: sofort merken (übersteht Neuladen und Funklöcher), dann an Sentinel schicken. Was noch nicht bestätigt ist, bleibt in der Liste. */
+    var pend = lsGet('raider_pend', []), flushing = false, flushT = null;
+    if (!Array.isArray(pend)) pend = [];
+    function applyPend(c) {
+        pend.forEach(function (op) {
+            var k = op.p.split('.'), o = c;
+            for (var i = 0; i < k.length - 1; i++) {
+                if (!o[k[i]] || typeof o[k[i]] !== 'object') { if (k[0] === 'profiles' && i === 1) return; o[k[i]] = {}; }   /* Profil inzwischen gelöscht */
+                o = o[k[i]];
+            }
+            if (op.del) delete o[k[k.length - 1]]; else o[k[k.length - 1]] = op.v;
+        });
+        var ids = Object.keys(c.profiles);
+        c.porder = (c.porder || []).filter(function (x) { return c.profiles[x]; });
+        ids.forEach(function (x) { if (c.porder.indexOf(x) < 0) c.porder.push(x); });
+        return c;
     }
+    function queue(ops, wait) {
+        ops.forEach(function (op) { pend = pend.filter(function (x) { return x.p !== op.p; }).concat([op]); });
+        lsSet('raider_pend', pend);
+        if (cfg) { applyPend(cfg); lsSet('raider_cfg', { v: ver, cfg: cfg, ts: Date.now() }); }
+        clearTimeout(flushT);
+        if (wait) { flushT = setTimeout(flush, wait); return Promise.resolve(); }
+        return flush();
+    }
+    function flush() {
+        clearTimeout(flushT);
+        if (flushing || !pend.length || !LINK) return Promise.resolve();
+        flushing = true;
+        var batch = pend.slice();
+        return sApi('cfg', { ops: batch }).then(function (d) {
+            flushing = false;
+            pend = pend.filter(function (x) { return batch.indexOf(x) < 0; }); lsSet('raider_pend', pend);
+            if (d.v) mine[d.v] = 1;
+            takeCfg(d); setOnline(true);
+            if (d.errors) toast(d.errors.join(' · '));
+            if (pend.length) return flush();
+        }).catch(function (e) { flushing = false; setOnline(false, e); toast('Gemerkt – wird gesendet, sobald Sentinel erreichbar ist'); });
+    }
+    function sSet(ops) { return queue(ops); }
     function poll() {
         if (!LINK || !$('#rd').length) return;
         sApi('cfg?v=' + ver).then(function (d) {
             setOnline(true);
             var who = takeCfg(d);
+            if (pend.length) flush();
             if (d && !d.same) {
                 if (who) toast('Geändert von ' + who);
                 if (!cfg.profiles[selP]) selP = cfg.porder[0];
@@ -556,7 +599,7 @@
         bind();
         start();
     }
-    function close() { $('#rd').remove(); clearInterval(pollTimer); pollTimer = null; restoreGroup(); }
+    function close() { flush(); $('#rd').remove(); clearInterval(pollTimer); pollTimer = null; restoreGroup(); }
 
     function start() {
         if (!LINK || !LINK.url || !LINK.k) {
@@ -572,7 +615,10 @@
             cfg = c.cfg; ver = c.v; toast('Sentinel nicht erreichbar – rechne mit dem Stand vom ' + new Date(c.ts).toLocaleString('de-DE'));
         }).then(function () {
             pollTimer = setInterval(poll, POLL);
+            return migrate().catch(function () {});
+        }).then(function () {
             selP = cfg.porder[0]; phase = 'setup'; render();
+            if (pend.length) flush();
         }).catch(function (e) { busy('<b class="rd-err">' + esc(e.message || e) + '</b>'); });
     }
 
@@ -616,7 +662,6 @@
         }).join('') + '</div>';
         h += '<div class="rd-lbl">Rückkehr · ' + esc(cfg.profiles[selP].name) + '</div>' + retInput(selP);
         h += '<div class="rd-lbl">Einheiten <i>· antippen = an/aus · ✎ = Reserve/Max</i></div>' + unitsHtml(selP);
-        h += migrateHtml();
         var pv = phase === 'preview' && plan, many = cfg.porder.length > 1, nm = esc(cfg.profiles[selP].name);
         /* zwei getrennte Knöpfe: nur das gewählte Profil oder alle */
         h += '<div class="rd-calc"><button class="btn' + (pv ? ' g' : '') + '" id="rd-calc">' + (many ? '„' + nm + '“ berechnen' : 'Berechnen') + '</button>' +
@@ -710,30 +755,38 @@
 
     /* ---------- Einstellungen aus „Mass Scavenge Extended“ übernehmen ---------- */
     function oldProfiles() { var p = lsGet('msProfiles', null); return p && p.list && Object.keys(p.list).length ? p : null; }
-    function migrateHtml() {
-        if (!online || lsGet('raider_migrated', false) || !oldProfiles()) return '';
-        return '<div class="rd-ed" style="justify-content:space-between"><span>Profile aus dem alten Raubzug-Skript gefunden (' + Object.keys(oldProfiles().list).length + ').</span>' +
-            '<span><button class="btn g" id="rd-mig">Übernehmen</button> <button class="btn g" id="rd-mig-no">Nein</button></span></div>';
-    }
+    /* Läuft einmal je Gerät von selbst. Gibt es einen Namen in Sentinel schon (oder wurde er schon einmal übernommen und
+       danach gelöscht), bleibt der Stand aus Sentinel – so entstehen auf mehreren Geräten keine doppelten Profile. */
     function migrate() {
-        var old = oldProfiles(); if (!old) return;
-        if (!groups) return loadGroups().then(migrate);   /* Gruppennamen und die Gruppe „alle“ müssen bekannt sein */
-        var ops = [], order = cfg.porder.slice(), first = true;
-        Object.keys(old.list).forEach(function (name, i) {
-            var s = old.list[name].settings || {}, j = function (k, d) { try { return JSON.parse(s[k]); } catch (e) { return d; } };
-            var te = j('troopTypeEnabled', {}), kh = j('keepHome', {}), mx = j('maxSend', {}), rt = j('runTimes', {});
-            var id = first && cfg.porder.length === 1 && cfg.profiles[cfg.porder[0]].name === 'Standard' ? cfg.porder[0] : 'm' + Date.now().toString(36) + i;
-            first = false;
-            var units = {};
-            UNITS.forEach(function (u) { units[u] = { on: te[u] != null ? (te[u] === true || te[u] === 'true') : u !== 'knight', res: parseInt(kh[u], 10) || 0, max: parseInt(mx[u], 10) || 0 }; });
-            var hours = Math.max(1, Math.round(parseFloat(String(rt.off != null ? rt.off : 4).replace(',', '.')) || 4));
-            var g = String(old.list[name].group || '0');
-            var gname = ((groups || []).filter(function (x) { return x.id === g; })[0] || { name: g === '0' ? 'Alle' : 'Gruppe ' + g }).name;
-            ops.push({ p: 'profiles.' + id, v: { id: id, name: name, group: g === allGroupId ? '0' : g, group_name: gname, ret: { mode: 'duration', hours: hours, daily: '07:30' }, units: units } });
-            if (order.indexOf(id) < 0) order.push(id);
+        var old = oldProfiles();
+        if (!old || !online || lsGet('raider_migrated', false)) return Promise.resolve();
+        return loadGroups().then(function () {
+            var key = function (n) { return String(n).trim().toLowerCase(); };
+            var seen = ((cfg.opts || {}).migrated || []).map(key), p1 = cfg.porder.length === 1 ? cfg.profiles[cfg.porder[0]] : null;
+            /* das unberührte Startprofil von Sentinel darf ersetzt werden */
+            var fresh = p1 && p1.name === 'Standard' && !seen.length && (p1.ret || {}).mode === 'multi' && String(p1.group || '0') === '0' &&
+                !Object.keys(p1.units || {}).some(function (u) { return p1.units[u].res > 0 || p1.units[u].max > 0; }) ? cfg.porder[0] : null;
+            var have = cfg.porder.filter(function (x) { return x !== fresh; }).map(function (x) { return key(cfg.profiles[x].name); }).concat(seen);
+            var names = Object.keys(old.list).filter(function (n) { return have.indexOf(key(n)) < 0; });
+            if (names.length) {
+                var ops = [], order = cfg.porder.slice(), std = names.filter(function (n) { return key(n) === 'standard'; })[0] || names[0];
+                names.forEach(function (name, i) {
+                    var s = old.list[name].settings || {}, j = function (k, d) { try { return JSON.parse(s[k]) || d; } catch (e) { return d; } };
+                    var te = j('troopTypeEnabled', {}), kh = j('keepHome', {}), mx = j('maxSend', {}), rt = j('runTimes', {});
+                    var id = fresh && name === std ? fresh : 'm' + Date.now().toString(36) + i, units = {};
+                    UNITS.forEach(function (u) { units[u] = { on: te[u] != null ? (te[u] === true || te[u] === 'true') : u !== 'knight', res: parseInt(kh[u], 10) || 0, max: parseInt(mx[u], 10) || 0 }; });
+                    var hours = Math.max(1, Math.round(parseFloat(String(rt.off != null ? rt.off : 4).replace(',', '.')) || 4));
+                    var g = String(old.list[name].group || '0'); if (g === allGroupId) g = '0';
+                    var gn = g === '0' ? 'Alle' : ((groups || []).filter(function (x) { return x.id === g; })[0] || { name: 'Gruppe ' + g }).name;
+                    ops.push({ p: 'profiles.' + id, v: { id: id, name: name, group: g, group_name: gn, ret: { mode: 'duration', hours: hours, daily: '07:30' }, units: units } });
+                    if (order.indexOf(id) < 0) order.push(id);
+                });
+                ops.push({ p: 'porder', v: order }, { p: 'opts.migrated', v: ((cfg.opts || {}).migrated || []).concat(names) });
+                queue(ops);
+                toast(names.length === 1 ? 'Altes Profil „' + names[0] + '“ übernommen' : names.length + ' alte Profile übernommen');
+            }
+            lsSet('raider_migrated', true);
         });
-        ops.push({ p: 'porder', v: order });
-        sSet(ops).then(function () { lsSet('raider_migrated', true); toast('Alte Profile übernommen'); loadedAt = 0; phase = 'setup'; render(); });
     }
 
     /* ---------- Bedienung ---------- */
@@ -744,9 +797,7 @@
         for (var i = 0; i < parts.length - 1; i++) { o[parts[i]] = o[parts[i]] || {}; o = o[parts[i]]; }
         o[parts[parts.length - 1]] = value;
         if (phase === 'preview' && plan && !/^(name|group)/.test(path)) recalc(); else render();
-        clearTimeout(profileSet.t);
-        profileSet.q = (profileSet.q || []).filter(function (x) { return x.p !== key; }).concat([{ p: key, v: value }]);
-        profileSet.t = setTimeout(function () { var q = profileSet.q; profileSet.q = []; sSet(q); }, 500);
+        queue([{ p: key, v: value }], 500);
     }
     function calc(what) {
         if (sending) return;
@@ -833,8 +884,6 @@
         });
         $r.on('click', '#rd-send', sendNext);
         $r.on('click', '#rd-retry', retryFailed);
-        $r.on('click', '#rd-mig', migrate);
-        $r.on('click', '#rd-mig-no', function () { lsSet('raider_migrated', true); render(); });
         $(document).off('keydown.raider').on('keydown.raider', function (e) {
             if (!$('#rd').length || e.key !== 'Enter' || view !== 'main') return;
             var a = document.activeElement; if (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) return;

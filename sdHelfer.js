@@ -41,7 +41,7 @@
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
   };
   const cfg = () => {
-    const c = Object.assign({ dual: true, flex: false, res: {}, groups: [], test: false }, ls.get(KCFG, {}));
+    const c = Object.assign({ dual: true, flex: false, res: {}, groups: [], test: false, tribe: "END" }, ls.get(KCFG, {}));
     const list = ls.get(KGL, []);          // früher standen hier Gruppen-IDs, jetzt Namen
     c.groups = c.groups.map((g) => (list.find((x) => x.id === String(g)) || { name: String(g) }).name);
     return c;
@@ -258,25 +258,55 @@
   }
 
   // ------------------------------------------------------------------ Forum
+  // Stamm über einer SD-Tabelle: „END · 193 Pakete offen“. Der Name wird genau verglichen – „END“ und „END.“ sind zwei Stämme.
+  function tribeOf(post, table) {
+    let txt = "", done = false;
+    const walk = (n) => {
+      if (done) return;
+      if (n === table) { done = true; return; }
+      if (n.nodeType === 3) { txt += n.nodeValue; return; }
+      if (n.nodeType !== 1 || n.classList.contains("sdh-box")) return;
+      const block = /^(BR|DIV|P|TABLE|TR|TD|UL|LI|H\d)$/.test(n.tagName);
+      if (block) txt += "\n";
+      n.childNodes.forEach(walk);
+      if (block && !done) txt += "\n";
+    };
+    walk(post);
+    const hits = [...txt.matchAll(/^\s*(\S[^\n]{0,30}?)\s*·\s*[\d.]+\s+Pakete?\s+offen/gm)];
+    return hits.length ? hits[hits.length - 1][1].trim() : "";
+  }
+
   function forumPage() {
     const found = forumDocs().flatMap((d) => findSdTables(d));
     if (!found.length) return false;
+    // Ein Beitrag kann mehrere Stämme mit je einer eigenen Tabelle enthalten: ein Kasten je Beitrag, der Stamm ist wählbar
+    const posts = [];
     for (const { table, rows } of found) {
-      const doc = table.ownerDocument;
       let post = table.parentElement;
       for (let i = 0; i < 6 && post && !/1\s*Paket\s*=/i.test(post.textContent); i++) post = post.parentElement;
+      const root = post || table.parentElement;
+      let e = posts.find((x) => x.root === root);
+      if (!e) posts.push(e = { root, post, table, tribes: [] });
+      const name = tribeOf(root, table), t = e.tribes.find((x) => x.name === name);
+      if (t) t.rows.push(...rows); else e.tribes.push({ name, rows: [...rows] });
+    }
+    for (const { root, post, table, tribes } of posts) {
+      const doc = table.ownerDocument;
+      // Gewählter Stamm; hat er gerade nichts offen, wird NICHT still ein anderer genommen
+      const pick = () => tribes.find((t) => t.name === cfg().tribe) || (tribes.every((t) => !t.name) ? tribes[0] : null);
+      let rows = (pick() || { rows: [] }).rows;
       const parsed = parsePackages(post ? post.textContent : doc.body.textContent);
       const kinds = {
         dual: parsed.find((t) => t.sword && !t.heavy) || DEF.dual,
         flex: parsed.find((t) => t.heavy && !t.sword) || DEF.flex,
       };
-      const total = rows.reduce((s, r) => s + r.open, 0);
-      const old = table.parentElement.querySelector(":scope > .sdh-box");
-      if (old) old.remove();
+      const sumOpen = () => rows.reduce((s, r) => s + r.open, 0);
+      root.querySelectorAll(".sdh-box").forEach((x) => x.remove());
       const c = cfg();
       const b = card(doc,
-        `<span class="wd-sub">Stammesdeff verteilen</span><span class="wd-stat"><span class="wd-pill">${rows.length} Ziele</span><span class="wd-pill">${fmt(total)} Pakete offen</span></span>`,
-        `<div class="wd-row"><span class="wd-lbl">Pakete</span><div class="wd-chips">
+        `<span class="wd-sub">Stammesdeff verteilen</span><span class="wd-stat"><span class="wd-pill wd-zn"></span><span class="wd-pill wd-zo"></span></span>`,
+        `<div class="wd-row wd-trow"><span class="wd-lbl">Stamm</span><div class="wd-chips wd-tribes"></div></div>
+         <div class="wd-row"><span class="wd-lbl">Pakete</span><div class="wd-chips">
             <span class="wd-chip" data-k="dual"><b>Dual</b>${esc(pkgText(kinds.dual))}</span>
             <span class="wd-chip" data-k="flex"><b>Flex</b>${esc(pkgText(kinds.flex))}</span>
             <span class="wd-hint">beides: erst Dual, Rest als Flex · Späher optional</span></div></div>
@@ -287,7 +317,7 @@
          <div class="wd-row"><span class="wd-lbl">Gruppen</span><div class="wd-chips wd-groups"></div></div>
          <div class="wd-foot">
             <label class="wd-chip mini wd-testchip"><input type="checkbox" class="wd-test-cb" style="vertical-align:-2px"> Test (Pakete à 1 Einheit)</label>
-            <button type="button" class="wd-go">${SEQ ? `Los – Ziele nacheinander (${rows.length})` : `Massen-UT öffnen (${rows.length})`}</button></div>
+            <button type="button" class="wd-go"></button></div>
          <div class="wd-msg"></div>`);
       table.parentElement.insertBefore(b, table);
       const msg = b.querySelector(".wd-msg"), go = b.querySelector(".wd-go");
@@ -306,6 +336,18 @@
       const tcb = b.querySelector(".wd-test-cb");
       tcb.checked = !!c.test;
       tcb.onchange = () => { save({ test: tcb.checked }); updMax(); };
+      // Stamm-Chips
+      const tbox = b.querySelector(".wd-tribes");
+      const drawTribes = () => {
+        const cur = pick();
+        rows = cur ? cur.rows : [];
+        b.querySelector(".wd-trow").style.display = tribes.some((t) => t.name) ? "" : "none";
+        tbox.innerHTML = tribes.map((t, i) => `<span class="wd-chip mini${t === cur ? " on" : ""}" data-t="${i}">${esc(t.name || "ohne Namen")} · ${fmt(t.rows.reduce((s, r) => s + r.open, 0))} offen</span>`).join("")
+          + (cur ? "" : `<span class="wd-hint">Für ${esc(cfg().tribe)} ist hier nichts offen.</span>`);
+        tbox.querySelectorAll("[data-t]").forEach((ch) => { ch.onclick = () => { save({ tribe: tribes[+ch.dataset.t].name }); drawTribes(); updMax(); }; });
+        b.querySelector(".wd-zn").textContent = `${rows.length} ${rows.length === 1 ? "Ziel" : "Ziele"}`;
+        b.querySelector(".wd-zo").textContent = `${fmt(sumOpen())} Pakete offen`;
+      };
       // Gruppen-Chips
       const gbox = b.querySelector(".wd-groups");
       const drawGroups = () => {
@@ -330,10 +372,16 @@
       // Nur ohne Sentinel und nur nach einem Klick: Massen-Unterstützung je Gruppe lesen. Das stellt im Spiel die Gruppe um,
       // deshalb danach immer die vorherige wieder einstellen.
       let troops = null;         // Truppen aller Dörfer, zuletzt beim Spiel gelesen
+      const readTroops = async () => {            // ein Abruf: alle Dörfer mit dem echten Bestand
+        const u = new URL(rows[0].href, location.href); u.searchParams.set("group", "0");
+        const d = await fetchDoc(u.toString());
+        learnGroups(d);
+        return readVillages(d).map((v) => ({ vid: String(v.vid), units: v.units }));
+      };
       const readFromGame = async (names, all) => {
         const prev = currentGroup();
         const read = async (g) => {
-          const u = new URL(rows[0].href, location.href); u.searchParams.set("group", g);
+          const u = new URL((rows[0] || tribes[0].rows[0]).href, location.href); u.searchParams.set("group", g);
           const d = await fetchDoc(u.toString());
           learnGroups(d);
           await sleep(OPEN_GAP);
@@ -352,33 +400,39 @@
       };
       // Max: nur aus Sentinel bzw. aus schon Gelesenem gerechnet – beim Öffnen des Threads geht keine Anfrage ans Spiel
       const nIn = b.querySelector(".wd-n"), mh = b.querySelector(".wd-maxhint");
+      const typesOf = (now) => { const set = now.test ? TEST : kinds; return [now.dual && set.dual, now.flex && set.flex].filter(Boolean); };
+      const known = () => SD ? Object.entries(SD.villages).filter(([, v]) => v.u).map(([vid, v]) => ({ vid, units: v.u, t: v.t })) : troops;
+      const wanted = () => { const n = parseInt(nIn.value, 10); return n > 0 ? n : null; };
+      const label = (n) => { go.textContent = (SEQ ? "Los – Ziele nacheinander" : "Massen-UT öffnen") + (n == null ? "" : ` (${n})`); };
       function updMax() {
-        const now = cfg();
-        let vs = SD ? Object.entries(SD.villages).filter(([, v]) => v.u).map(([vid, v]) => ({ vid, units: v.u, t: v.t })) : troops;
+        const now = cfg(), total = sumOpen();
+        let vs = known();
         const mem = now.groups.map(membersOf);
         nIn.placeholder = "Max"; nIn.title = "";
         mh.textContent = "anteilig nach „offen“ verteilt · leer = Max";
-        if (!vs || !vs.length || mem.some((m) => !m)) return;
+        go.disabled = !rows.length;
+        label(null);
+        if (!rows.length || !vs || !vs.length || mem.some((m) => !m)) return;
         if (mem.length) { const ok = new Set(mem.flat().map(String)); vs = vs.filter((v) => ok.has(v.vid)); }
-        const set = now.test ? TEST : kinds;
-        const types = [now.dual && set.dual, now.flex && set.flex].filter(Boolean);
-        const cap = vs.reduce((s, v) => s + packagesOf(v, types, now.res).res.reduce((a, r) => a + r.n, 0), 0);
-        nIn.placeholder = `Max (${fmt(Math.min(cap, total))})`;
-        nIn.title = `${fmt(cap)} Pakete möglich aus ${vs.length} Dörfern${cap > total ? `, ${fmt(total)} offen` : ""}`;
+        const r = makeAlloc({ types: typesOf(now), res: now.res, want: wanted(), targets: rows }, vs);
+        label(r.shares.filter((x) => x > 0).length);
+        nIn.placeholder = `Max (${fmt(Math.min(r.cap, total))})`;
+        nIn.title = `${fmt(r.cap)} Pakete möglich aus ${vs.length} Dörfern${r.cap > total ? `, ${fmt(total)} offen` : ""}`;
         const t = Math.min(...vs.map((v) => v.t || Infinity));
         if (isFinite(t) && t > 0) mh.textContent += ` · Truppenstand ${new Date(t * 1000).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}`;
       }
+      nIn.oninput = updMax;
+      drawTribes();
       drawGroups();
       updMax();
       loadSentinel().then((ok) => { if (ok) { drawGroups(); updMax(); } });
 
       go.onclick = async () => {
         const now = cfg();
-        const n = parseInt(b.querySelector(".wd-n").value, 10);
-        const set = now.test ? TEST : kinds;
-        const types = [now.dual && set.dual, now.flex && set.flex].filter(Boolean);
+        const n = wanted(), types = typesOf(now);
+        if (!rows.length) return;
         const groups = now.groups;
-        const plan = { id: Date.now().toString(36), ts: Date.now(), want: n > 0 ? n : null, types, test: !!now.test,
+        const plan = { id: Date.now().toString(36), ts: Date.now(), want: n, types, test: !!now.test,
                        res: Object.assign({}, now.res), group: "0", allowed: null,
                        prevGroup: currentGroup(), village: currentVillage(), seq: SEQ, pos: -1, alloc: null,
                        targets: rows.map((r) => ({ id: r.id, open: r.open, dorf: r.dorf, href: r.href })) };
@@ -391,14 +445,32 @@
             plan.allowed = [...new Set(groups.flatMap((g) => membersOf(g) || []).map(String))];
           } catch (e) { msg.innerHTML = `<span class="err">Gruppen konnten nicht gelesen werden.</span>`; go.disabled = false; return; }
         }
+        // Erst mit dem echten Bestand verteilen, dann nur Ziele öffnen, für die auch Pakete übrig sind
+        msg.textContent = "Lese Truppen und verteile …";
+        let vs = null;
+        try { vs = await readTroops(); await sleep(OPEN_GAP); } catch (e) {}
+        if (!vs || !vs.length) vs = known();          // Abruf fehlgeschlagen: letzter bekannter Stand
+        if (vs && vs.length) {
+          if (plan.allowed) { const ok = new Set(plan.allowed); vs = vs.filter((v) => ok.has(v.vid)); }
+          const r = makeAlloc(plan, vs), keep = r.shares.map((x, i) => i).filter((i) => r.shares[i] > 0);
+          if (!keep.length) {
+            await resetGroup(Object.assign({}, plan, { group: null }));
+            msg.innerHTML = `<span class="none">Kein Paket möglich – dafür reichen die Truppen daheim nicht${groups.length ? " (gewählte Gruppen)" : ""}.</span>`;
+            go.disabled = false;
+            return;
+          }
+          Object.assign(plan, { alloc: keep.map((i) => r.alloc[i]), shares: keep.map((i) => r.shares[i]), cap: r.cap, total: r.total,
+                                targets: keep.map((i) => plan.targets[i]) });
+        }
+        const cnt = plan.targets.length, skipped = rows.length - cnt;
         ls.set(KEY, plan);
         if (SEQ) { goTarget(plan, 0); return; }
         let blocked = 0, i = 0;
         const next = () => {
           if (!window.open(targetUrl(plan, i), "_blank")) blocked++;
           i++;
-          msg.textContent = `Öffne ${i} von ${rows.length} …`;
-          if (i < rows.length) { setTimeout(next, OPEN_GAP); return; }
+          msg.textContent = `Öffne ${i} von ${cnt} …`;
+          if (i < cnt) { setTimeout(next, OPEN_GAP); return; }
           go.disabled = false;
           // Falls nicht alle Tabs geladen haben (blockiert, geschlossen): Gruppe spätestens jetzt zurückstellen
           setTimeout(() => {
@@ -406,8 +478,8 @@
             localStorage.setItem(`sdh_reset_${plan.id}`, "1"); resetGroup(plan);
           }, 12000);
           msg.innerHTML = blocked
-            ? `<span class="err">${blocked} von ${rows.length} Tabs wurden vom Browser blockiert.</span> Pop-ups für diese Seite erlauben (Symbol rechts in der Adresszeile) und nochmal drücken.`
-            : `✔ ${rows.length} Massen-Unterstützungen geöffnet – ${n > 0 ? fmt(n) + " Pakete" : "so viele Pakete wie möglich"}.`;
+            ? `<span class="err">${blocked} von ${cnt} Tabs wurden vom Browser blockiert.</span> Pop-ups für diese Seite erlauben (Symbol rechts in der Adresszeile) und nochmal drücken.`
+            : `✔ ${cnt} Massen-Unterstützung${cnt === 1 ? "" : "en"} geöffnet${plan.total ? ` – ${fmt(plan.total)} Pakete` : ""}.${skipped ? ` ${skipped} ${skipped === 1 ? "Ziel" : "Ziele"} ohne Pakete ausgelassen.` : ""}`;
         };
         next();
       };
@@ -697,7 +769,7 @@
     if (!vill.length) { big.innerHTML = `<span class="err">Keine Dörfer-Tabelle gefunden – ist das die Massen-Unterstützung?</span>`; return; }
     if (plan.allowed) { const ok = new Set(plan.allowed); vill.forEach((v) => { v.skip = !ok.has(v.vid); }); }
     const use = vill.filter((v) => !v.skip);
-    // Den Plan rechnet nur der erste Tab; alle anderen übernehmen ihn
+    // Verteilt wird schon im Forum; nur wenn das nicht ging, rechnet der erste Tab und alle anderen übernehmen ihn
     let cur = ls.get(KEY, plan);
     if (!cur.alloc) {
       const r = makeAlloc(cur, use);

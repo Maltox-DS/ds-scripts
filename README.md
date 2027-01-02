@@ -75,12 +75,14 @@ Stammesdeff aus dem Stammesforum verschicken (SD-Thread mit Tabelle „ID · Dor
 
 - **Im Forum** erscheint über der Tabelle der Warden-Kasten:
   - **Pakete:** Dual (100 Speer · 100 Schwert · 5 Späher), Flex (100 Speer · 25 SKav · 5 Späher) oder beides – dann erst Dual, Rest als Flex.
+  - **Stamm:** stehen mehrere Stämme im Beitrag (z. B. „END“ und „END.“), wählst du hier deinen. Die Wahl bleibt gespeichert.
   - **Anzahl:** leer = Max; in Klammern steht, wie viele Pakete mit deinen Truppen (Gruppen, Reserve, Paketart) möglich sind.
   - **Reserve je Dorf:** Speer, Schwert, SKav, Späher, die in jedem Dorf stehen bleiben.
   - **Gruppen:** keine gewählt = alle Dörfer, eine oder mehrere wählbar.
 - **Anteilig verteilt:** Wer doppelt so viel offen hat, bekommt doppelt so viele Pakete. Jedes Dorf schickt anteilig in jedes Ziel.
   Ein Paket kommt immer aus einem Dorf; Späher sind optional.
 - **Auf jeder Massen-Unterstützung** sind Einheiten-Haken, Dorf-Haken und Anzahlen gesetzt – nur noch abschicken.
+- Warden liest beim Klick einmal die Truppen, verteilt sie und öffnet nur die Ziele, für die es auch Pakete gibt.
 - Tabs gehen nacheinander auf (höchstens 4 pro Sekunde). Danach stellt Warden die vorher gewählte Gruppe wieder ein.
 - Beim Öffnen des Threads fragt Warden nichts beim Spiel ab und ändert keine Gruppe: Gruppen und Truppen kommen von Sentinel. Ohne Sentinel liest ↻ sie einmal.
 - Gebucht wird wie bisher über MoleBot. Warden schickt nichts selbst ab.

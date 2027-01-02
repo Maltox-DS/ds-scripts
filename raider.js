@@ -12,7 +12,7 @@
  */
 (function () {
     'use strict';
-    var VERSION = '1.4.1';
+    var VERSION = '1.4.2';
     if (window.__raider && window.__raider.open) { window.__raider.open(); return; }
     if (typeof game_data === 'undefined' || typeof $ === 'undefined') { alert('Raider bitte im Spiel starten.'); return; }
 
@@ -620,7 +620,7 @@
         '#rd .ov .r{grid-template-columns:14px minmax(0,1fr) repeat(4,56px) 76px;cursor:default}#rd .rd-dot{width:8px;height:8px;border-radius:50%}' +
         '#rd .rd-foot{font-size:11px;color:rgba(184,170,150,.6);text-align:center;padding:0 0 14px}' +
         '#rd-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:linear-gradient(160deg,#232129,#1B1A20);border:1px solid rgba(217,164,65,.30);color:#F7F1E7;padding:10px 16px;border-radius:12px;font:13px Inter,sans-serif;z-index:100000;opacity:0;transition:opacity .2s;pointer-events:none;box-shadow:0 18px 40px -18px rgba(0,0,0,.8)}#rd-toast.on{opacity:1}' +
-        '@media(max-width:600px){#rd{padding:0}#rd .rd-w{border-radius:0;min-height:100%}#rd .r{grid-template-columns:minmax(0,1fr) repeat(4,46px);padding:8px 10px}#rd .r .l{display:none}#rd .ov .r{grid-template-columns:12px minmax(0,1fr) repeat(4,42px)}}';
+        '@media(max-width:600px){#rd{padding:0}#rd .rd-send{bottom:100px}#rd .rd-send::after{content:"";position:absolute;left:0;right:0;top:100%;height:100px;background:#0B0B10}#rd-toast{bottom:112px}#rd .rd-w{border-radius:0;min-height:100%;padding-bottom:100px}#rd .r{grid-template-columns:minmax(0,1fr) repeat(4,46px);padding:8px 10px}#rd .r .l{display:none}#rd .ov .r{grid-template-columns:12px minmax(0,1fr) repeat(4,42px)}}';
 
     var scope = 'all';   /* was gerechnet wird: 'all' = alle Profile, sonst die ID des einen Profils */
     var view = 'main', phase = 'setup', edUnit = null, selP = null, delAsk = null;   /* edUnit = { p: Profil, u: Einheit } */

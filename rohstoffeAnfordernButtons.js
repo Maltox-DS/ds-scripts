@@ -1,5 +1,5 @@
 /*
- * Collector by Maltox (vormals „Rohstoffe anfordern“) – Rohstoffe aus eigenen Dörfern anfordern, Buttons im Hauptgebäude und Adelshof (Version 1.23)
+ * Collector by Maltox (vormals „Rohstoffe anfordern“) – Rohstoffe aus eigenen Dörfern anfordern, Buttons im Hauptgebäude und Adelshof (Version 1.24)
  * Wird vom Tampermonkey-Loader rohstoffeAnfordern.user.js geladen:
  *   https://cdn.jsdelivr.net/gh/Maltox-DS/ds-scripts@main/rohstoffeAnfordernButtons.js
  * Oder über die Schnellleiste (auch am Handy) – auf jeder Seite, öffnet dann ein Auswahlfenster:
@@ -279,14 +279,16 @@
       '#ra .ra-pk-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px}',
       '#ra .ra-pk-row .ra-pcost{color:#B8AA96;font-size:12px;margin-right:auto}',
             '@media (max-width: 640px){',
+      // Die schwebende Leiste der App verdeckt unten rund 90 px: Knopfleiste darüber halten, darunter dunkel auffüllen
       ' #ra-ov{padding:0}',
-      ' #ra-ov .ra-w{border-radius:0;min-height:100%;max-width:none}',
+      ' #ra-ov .ra-w{border-radius:0;min-height:100%;max-width:none;padding-bottom:100px}',
       ' #ra .ra-row{grid-template-columns:22px 1fr auto;grid-template-areas:"c n a" "c r m";row-gap:3px}',
       ' #ra .ra-row > input{grid-area:c} #ra .ra-row .ra-name{grid-area:n} #ra .ra-row .ra-res{grid-area:r;flex-wrap:wrap;gap:8px}',
       ' #ra .ra-row .ra-mer{grid-area:m;align-self:end} #ra .ra-row .ra-act{grid-area:a}',
       ' #ra .ra-list{max-height:none}',
       ' #ra .ra-sum{gap:12px;font-size:18px}',
-      ' #ra .ra-foot{border-radius:0}',
+      ' #ra .ra-foot{border-radius:0;bottom:100px}',
+      ' #ra .ra-foot::after{content:"";position:absolute;left:0;right:0;top:100%;height:100px;background:#0B0B10}',
       ' #ra-ov #ra .ra-foot a.btn{width:190px;font-size:13px!important}',
       '}'
     ].join('\n');

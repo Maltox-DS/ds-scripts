@@ -12,7 +12,7 @@
  */
 (function () {
     'use strict';
-    var VERSION = '1.3.0';
+    var VERSION = '1.3.1';
     if (window.__merchant) { window.__merchant.open(); return; }
     if (typeof game_data === 'undefined' || typeof $ === 'undefined') { alert('Merchant bitte im Spiel starten.'); return; }
 
@@ -280,7 +280,7 @@
         '#sw button:focus-visible{outline:2px solid var(--goldhi);outline-offset:2px}' +
         '#sw .msg{padding:26px 4px;color:var(--muted)}#sw .msg b{display:block;color:var(--ink);font-size:16px;margin-bottom:4px}#sw .note{color:var(--muted);font-size:12.5px;margin:0 0 10px}#sw .warn{color:var(--badt);font-size:12.5px;margin:0 0 10px}' +
         '#sw-toast{position:fixed;left:50%;top:18px;transform:translateX(-50%);max-width:90vw;background:#232129;border:1px solid rgba(217,164,65,.30);color:#F7F1E7;padding:10px 16px;border-radius:12px;font:13px Inter,sans-serif;z-index:100000}' +
-        '@media(max-width:640px){#sw{padding:0}#sw .w{border-radius:0;min-height:100%}#sw .top,#sw .body{padding-left:12px;padding-right:12px}#sw .cards{gap:6px}#sw .card{padding:9px 8px}#sw .card b{font-size:16px}#sw .card small{font-size:11px}#sw .k{font-size:11px;gap:2px;letter-spacing:-.01em}' +
+        '@media(max-width:640px){#sw{padding:0}#sw .foot{bottom:100px}#sw .foot::after{content:"";position:absolute;left:0;right:0;top:100%;height:100px;background:#0B0B10}#sw .w{border-radius:0;min-height:100%;padding-bottom:100px}#sw .top,#sw .body{padding-left:12px;padding-right:12px}#sw .cards{gap:6px}#sw .card{padding:9px 8px}#sw .card b{font-size:16px}#sw .card small{font-size:11px}#sw .k{font-size:11px;gap:2px;letter-spacing:-.01em}' +
         '#sw .r{grid-template-columns:minmax(0,1fr) 14px minmax(0,1fr);padding:10px 12px}#sw .r .q{grid-column:1/-1}#sw .r .d,#sw .n i{display:none}#sw .r.v{grid-template-columns:minmax(0,1fr)}#sw .foot{padding-bottom:calc(8px + env(safe-area-inset-bottom))}#sw .foot span{display:none}#sw .go{width:100%}}';
 
     function toast(t) { $('#sw-toast').remove(); var el = $('<div id="sw-toast">').text(t).appendTo('body'); clearTimeout(toast.t); toast.t = setTimeout(function () { el.remove(); }, 4500); }

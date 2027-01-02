@@ -1,5 +1,5 @@
 /*
- * Collector by Maltox (vormals „Rohstoffe anfordern“) – Rohstoffe aus eigenen Dörfern anfordern, Buttons im Hauptgebäude und Adelshof (Version 1.24)
+ * Collector by Maltox (vormals „Rohstoffe anfordern“) – Rohstoffe aus eigenen Dörfern anfordern, Buttons im Hauptgebäude und Adelshof (Version 1.25)
  * Wird vom Tampermonkey-Loader rohstoffeAnfordern.user.js geladen:
  *   https://cdn.jsdelivr.net/gh/Maltox-DS/ds-scripts@main/rohstoffeAnfordernButtons.js
  * Oder über die Schnellleiste (auch am Handy) – auf jeder Seite, öffnet dann ein Auswahlfenster:
@@ -580,6 +580,7 @@
         });
       });
       out.sort(function (a, b) { return a.dist - b.dist; });
+      try { out.resMap = mobileRes(dom(html)); } catch (e) { out.resMap = {}; }
       try { out.idMap = idMapFrom(dom(html)); } catch (e) { out.idMap = {}; }
       dbg('Lieferdörfer:', out);
       return out;
@@ -588,6 +589,14 @@
 
 
   // ---------- Handy-Ansicht: Dörfer aus "Karten" statt Tabellen lesen ----------
+  // Produktionsübersicht am Handy: eigene Klassen (mwood, mstone, miron), ein Eintrag je Dorf -> { Dorf-ID: Bestand }
+  function mobileRes($d) {
+    var ids = $d.find('.quickedit-vn').map(function () { return String($(this).attr('data-id') || ''); }).get(), col = {}, map = {};
+    RES.forEach(function (r) { col[r] = $d.find('.res.m' + r + ', .warn_90.m' + r + ', .warn.m' + r); });
+    if (!ids.length || !RES.every(function (r) { return col[r].length === ids.length; })) return map;
+    ids.forEach(function (id, i) { if (id) { map[id] = {}; RES.forEach(function (r) { map[id][r] = num(col[r].eq(i).text()); }); } });
+    return map;
+  }
   // Text mit Leerzeichen zwischen den Feldern (sonst klebt z. B. "9.999" an "0:17:18")
   function stext(el) {
     var out = [];
@@ -628,11 +637,18 @@
   }
   function resIn($b, $h) {
     var res = {}, found = 0;
+    // Bleiben ohne Name, Laufzeit und Händler genau drei Zahlen übrig, sind es Holz, Lehm, Eisen in dieser Reihenfolge
+    if ($h[0] !== $b[0]) {
+      var three = stext($b[0]).replace(stext($h[0]), ' ').replace(/\(?\d{1,3}\|\d{1,3}\)?(\s*K\d+)?/g, ' ').replace(RE_T, ' ').replace(/\d+\s*\/\s*\d+/g, ' ')
+        .replace(/(\d) ?\. ?(?=\d{3}(?!\d))/g, '$1.').match(/\d[\d.]*/g) || [];
+      if (three.length === 3) { RES.forEach(function (r, k) { res[r] = num(three[k]); }); return res; }
+    }
     RES.forEach(function (r) {
       var sel = '.' + r + ', .icon.' + r + ', [class*="res-' + r + '"]' + RES_IMG[r].map(function (k) { return ', img[src*="' + k + '"]'; }).join('');
       var $i = $b.find(sel).not($b.find('input')).first();
       if (!$i.length) return;
-      var t = '', n = $i[0].nextSibling;
+      // Die Zahl steht entweder im Feld selbst (Handy) oder hinter dem Symbol – nie die des nächsten Rohstoffs nehmen
+      var t = /\d/.test($i.text()) ? $i.text() : '', n = $i[0].nextSibling;
       while (n && !/\d/.test(t)) { t += n.textContent || ''; n = n.nextSibling; }
       if (!/\d/.test(t)) t = $i.parent().text();
       var m = t.match(/\d[\d.]*/);
@@ -1002,12 +1018,13 @@
   function loadStock(st) {
     var srcP = loadSources().then(null, function () { return $.Deferred().resolve([]).promise(); });
     return $.when(srcP, loadCallPage(), getCoin()).then(function (sources, call, conf) {
-      var idMap = (sources && sources.idMap) || {};
+      var idMap = (sources && sources.idMap) || {}, resMap = (sources && sources.resMap) || {};
       st.noId = 0;
       if ((!sources || !sources.length) && call && call.villages && call.villages.length) {
         sources = call.villages.map(function (v) { if (!v.id && idMap[v.coord]) v.id = idMap[v.coord]; return v; });
         st.noId = sources.filter(function (v) { return !v.id; }).length;
         sources = sources.filter(function (v) { return v.id; });
+        sources.forEach(function (v) { if (resMap[v.id]) v.res = resMap[v.id]; });
         st.srcFallback = true;
       }
       st.diag = call && call.diag;
